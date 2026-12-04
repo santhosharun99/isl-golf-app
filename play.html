@@ -430,7 +430,7 @@ function renderLeaderboard(){
       return `<tr class="${q?"q":""} ${r.is_me?"me":""} ${r.sc.played?"":"ns"}"><td class="pos num">${r.pos ? (r.tie?"T":"") + r.pos : "–"}</td><td><span class="nm">${esc(r.full_name)}</span><span class="cl">${esc(r.home_club)}</span></td>
       <td class="hide num">${F.handicap==="none"?0:r.sc.played?(r.sc.hcpKnown?r.sc.hcp:"~"+r.sc.hcp):(F.handicap==="admin"?(r.playing_handicap??"–"):"–")}</td><td class="num">${r.sc.complete?"F":r.sc.played?(city.rounds_count>1?`${r.sc.played}/${r.sc.total}`:r.sc.played):"–"}</td><td class="hide num">${r.sc.played?r.sc.gross:"–"}</td><td class="num net">${G.fmtMetric(F, r.sc)}</td></tr>`; }).join("")}
     </tbody></table>
-    <p class="legend">${F.scoring==="stroke" ? (net ? "Ranked on net to par for the holes played." : "Ranked on strokes to par for the holes played.") : "Ranked on points for the holes played."} Thru F = finished. ~ = handicap still being worked out. ${field.restricted?"":`Shaded: top ${F.qualifiers} finished cards (Almaty qualifiers).`} Updates every 30 seconds.</p>`;
+    <p class="legend">${F.scoring==="stroke" ? (net ? "Ranked on net to par for the holes played." : "Ranked on strokes to par for the holes played.") : "Ranked on points for the holes played."} Thru F = finished. ~ = handicap still being worked out. ${field.restricted||!F.qualifiers?"":`Shaded: top ${F.qualifiers} finished cards make the cut.`} Updates every 30 seconds.</p>`;
   $("#rf").addEventListener("click", async () => { await loadField(); renderLeaderboard(); });
 }
 

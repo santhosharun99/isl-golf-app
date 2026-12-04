@@ -842,6 +842,8 @@ function copyCSV(){
 
 function renderScores(){
   const L = legs();
+  if(!L.length){ $("#v-scores").innerHTML = `<div class="h-row"><h2>Leaderboard</h2></div><div class="hr"></div><div class="empty"><h3>No tournaments yet</h3><p>Create a tournament on the Tournaments tab first.</p><a class="btn btn-primary" href="#dashboard">Go to Tournaments</a></div>`; return; }
+  if(S.sCity != null && !cityById(S.sCity)) S.sCity = null;
   if(S.sCity == null){ const live = L.find(c => c.scoring_open); const d = [...L].reverse().find(c => c.status==="completed"); S.sCity = (live || d || L[0]).id; }
   const c = cityById(S.sCity), f = fmtOf(c), holes = courseOf(c), R = c.rounds_count || 1;
   const rows = leaderboard(c.id), ev = S.ev.get(c.id);
@@ -1422,6 +1424,8 @@ $("#cardModal").addEventListener("click", e => { if(e.target.id === "cardModal" 
 S.setupCity = null;
 function renderSetup(){
   const L = legs();
+  if(!L.length){ $("#v-setup").innerHTML = `<div class="h-row"><h2>Tournament setup</h2></div><div class="hr"></div><div class="empty"><h3>No tournaments yet</h3><p>Create a tournament on the Tournaments tab first.</p><a class="btn btn-primary" href="#dashboard">Go to Tournaments</a></div>`; return; }
+  if(S.setupCity != null && !cityById(S.setupCity)) S.setupCity = null;
   if(S.setupCity == null){ const live = L.find(c => c.scoring_open) || L.find(c => regOf(c) === "open") || L[0]; S.setupCity = live.id; }
   const c = cityById(S.setupCity);
   const ex = (S.holesBy.get(c.id) || []).slice().sort((a,b) => a.hole - b.hole);
