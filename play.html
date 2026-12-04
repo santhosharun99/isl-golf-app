@@ -226,6 +226,7 @@ main{padding:18px 18px calc(110px + env(safe-area-inset-bottom))!important}
 .lb tr.ns td{opacity:.55}
 .legend{font-size:11.5px!important;line-height:1.5;color:#7a877c;margin:12px 4px 0!important}
 .banner{border-radius:14px!important}
+.step button:disabled{opacity:.3;cursor:not-allowed}.card input:disabled{color:#1f2a22;-webkit-text-fill-color:#1f2a22;opacity:1}
 .card{border-radius:18px!important;overflow:hidden;box-shadow:0 10px 30px -18px rgba(38,66,40,.45)!important}
 .card thead th{background:rgba(255,255,255,.95)!important;color:#7a877c!important;font-size:10.5px!important;letter-spacing:.12em;text-transform:uppercase;border-bottom:1px solid rgba(38,66,40,.08)}
 .hcp,.stats,details.how,.banner{border-radius:16px!important}
@@ -316,7 +317,7 @@ async function loadField(){
   if(error){ console.error(error); return; }
   const cards = new Map();
   (data.scores || []).forEach(([pid, r, h, st]) => { if(!cards.has(pid)) cards.set(pid, new Map()); cards.get(pid).set(key(r, h), st); });
-  field = { players: data.players || [], cards, restricted: data.restricted, at: new Date() };
+  field = { players: data.players || [], cards, restricted: data.restricted, at: new Date(), verified: data.verified || [] };
 }
 const course = () => holes.map(h => ({ hole: h.hole, par: h.par, stroke_index: h.stroke_index }));
 const eff = () => P.hcp_mode === "super36" ? P.s36_handicap : P.playing_handicap;
@@ -347,7 +348,8 @@ function renderScorecard(){
   const FN = HC ? s36F() : F;
   if(HC) R = 1;
   const myDay = myDayInfo();
-  const open = city.scoring_open && (HC ? true : !isHcpPhase()) && (HC || myDay.ok);
+  const ver = !HC && (field.verified || []).find(v => v[0] === sid() && v[1] === R);
+  const open = city.scoring_open && (HC ? true : !isHcpPhase()) && (HC || myDay.ok) && !ver;
   const sc = HC ? G.scorePlayer(FN, course(), 1, hcard, {}) : mine(), rd = sc.rounds[R-1], hc = HC ? s36Box(rd) : hcpCard(sc);
   const tees = (Array.isArray(city.tees) && city.tees.length) ? city.tees : [{key:"black",name:"Black",color:"#1b1b1b"},{key:"blue",name:"Blue",color:"#2b5fb8"}];
   if(!TEE || !tees.some(t => t.key === TEE)){ try{ TEE = localStorage.getItem("igc.tee." + city.id); }catch(e){} if(!tees.some(t => t.key === TEE)) TEE = tees[0].key; }
@@ -372,7 +374,7 @@ function renderScorecard(){
   $("#v-scorecard").innerHTML = `
     ${HC ? `<div class="phasebar"><span class="step on">1 · Handicap round</span><span class="step">2 · Full game</span></div>
     <div class="banner ${open?"open":"closed"}">${open ? '<span class="dot"></span> <span><b>${G.HR_LABEL[F.hcp_round || "s36"]} handicap round.</b> This card sets your handicap for the full game. Each hole saves instantly.</span>' : "Handicap entry is closed. Your card is read-only."}</div>`
-    : `<div class="banner ${open?"open":"closed"}">${open ? '<span class="dot"></span> Full game is open. Tap − / + or type your strokes; each hole saves instantly.' : (city.scoring_open && !myDay.ok ? `You play on <b>Day ${myDay.day} · ${myDay.label}</b>. Your card opens on that day; until then it's read-only.` : "Scoring is closed for this event. Your card is read-only.")}</div>`}
+    : `<div class="banner ${open?"open":"closed"}">${open ? '<span class="dot"></span> Full game is open. Tap − / + or type your strokes; each hole saves instantly.' : (ver ? `<span class="lockic">🔒</span> <span><b>Card verified by ${esc(ver[2] || "the tournament admin")}</b>${ver[3] ? ` on ${new Date(ver[3]).toLocaleDateString("en-IN", { day: "numeric", month: "short" })}` : ""}. Your scores are locked; ask the admin if anything needs changing.</span>` : city.scoring_open && !myDay.ok ? `You play on <b>Day ${myDay.day} · ${myDay.label}</b>. Your card opens on that day; until then it's read-only.` : "Scoring is closed for this event. Your card is read-only.")}</div>`}
     <details class="how"><summary>How ${HC ? "your handicap is worked out" : "this event is scored"} · <b>${HC ? G.HR_LABEL[F.hcp_round || "s36"] : esc(G.LABELS.scoring[FN.scoring])}</b></summary>${(HC ? [G.HR_HELP[F.hcp_round || "s36"]] : G.explain(FN, holes.length, city.rounds_count)).map(t => `<p>${t}</p>`).join("")}</details>
     <div class="hcp"><div class="v num">${hc.v}</div><p><b>${hc.title}</b><small>${hc.sub}</small></p><span class="lock">${hc.lock}</span></div>
     ${roundTabs}
