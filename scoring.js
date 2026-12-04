@@ -401,6 +401,12 @@ export function explain(fmt, holesN, rounds) {
 export function inCategory(cat, p, basis = "playing") {
   if (!cat) return true;
   if (cat.gender && cat.gender !== "any" && p.gender !== cat.gender) return false;
+  const set = v => v != null && v !== "";
+  if (set(cat.amin) || set(cat.amax)) {
+    if (!set(p.age)) return false;
+    if (set(cat.amin) && +p.age < +cat.amin) return false;
+    if (set(cat.amax) && +p.age > +cat.amax) return false;
+  }
   const hasRange = cat.hmin != null && cat.hmin !== "" || cat.hmax != null && cat.hmax !== "";
   if (!hasRange) return true;
   const h = basis === "index" ? p.handicap_index : p.playing_handicap;
@@ -413,5 +419,6 @@ export function categoryLabel(cat) {
   if (!cat) return "Overall";
   const g = cat.gender === "M" ? "Men" : cat.gender === "F" ? "Women" : "";
   const r = (cat.hmin != null && cat.hmin !== "") || (cat.hmax != null && cat.hmax !== "") ? `HCP ${cat.hmin ?? 0}–${cat.hmax ?? "54"}` : "";
-  return [g, r].filter(Boolean).join(" · ") || "Everyone";
+  const a = (cat.amin != null && cat.amin !== "") || (cat.amax != null && cat.amax !== "") ? (cat.amax == null || cat.amax === "" ? `Age ${cat.amin}+` : `Age ${cat.amin ?? 0}–${cat.amax}`) : "";
+  return [g, r, a].filter(Boolean).join(" · ") || "Everyone";
 }

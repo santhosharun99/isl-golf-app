@@ -278,7 +278,7 @@ async function boot(){
     t.innerHTML = E.map(e => `<option value="${e.id}" ${e.id===pid?"selected":""}>${esc(e.name)} · ${e.status==="live"?"Live":e.status==="completed"?"Completed":"Upcoming"}</option>`).join("");
     t.addEventListener("change", () => { try{ localStorage.setItem("isl.entry", t.value); }catch{} location.reload(); }); }
   const [pr, cr, hr, sr, hc] = await Promise.all([
-    sb.from("participants").select("id,full_name,home_club,handicap_index,playing_handicap,city_id,hcp_mode,s36_handicap,team,play_day,gender").eq("id", pid).single(),
+    sb.from("participants").select("id,full_name,home_club,handicap_index,playing_handicap,city_id,hcp_mode,s36_handicap,team,play_day,gender,age").eq("id", pid).single(),
     sb.from("cities").select("*").eq("id", me.player.city_id).single(),
     sb.from("holes").select("*").eq("city_id", me.player.city_id).order("hole"),
     sb.from("hole_scores").select("round,hole,strokes").eq("participant_id", pid),

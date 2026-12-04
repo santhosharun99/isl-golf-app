@@ -504,13 +504,13 @@ dialog.ckdlg.ccdlg{width:min(1180px,97vw)}
 thead th,.regtbl th{z-index:6}tbody .slider,tbody .seg-ind{z-index:0}
 .dayseg{margin:0 0 12px}.daytag{font-size:11px;font-weight:700;color:#8a4a14;background:#fbe7d3;border-radius:999px;padding:2px 8px;margin-left:4px}.dayin{font:inherit;font-size:13px;border:1px solid rgba(38,66,40,.2);border-radius:8px;padding:4px 6px;background:#fff}
 #catPanel{margin-bottom:16px}.catpre{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:4px 0 12px;font-size:12.5px;color:#56705E}.catpre .btn{padding:6px 12px;font-size:12.5px}
-.catrow{display:grid;grid-template-columns:2fr 1.1fr .8fr .8fr .6fr 34px;gap:8px;align-items:center;padding:6px 4px;border-bottom:1px solid rgba(38,66,40,.08)}
+.catrow{display:grid;grid-template-columns:1.8fr 1fr .7fr .7fr .7fr .7fr .55fr 34px;gap:8px;align-items:center;padding:6px 4px;border-bottom:1px solid rgba(38,66,40,.08)}
 .catrow.head{font-size:10.5px;font-weight:800;letter-spacing:.12em;text-transform:uppercase;color:var(--gold)}.catrow.fixed{color:#56705E}
 .catrow input,.catrow select,.catbasis select{font:inherit;font-size:13.5px;border:1px solid rgba(38,66,40,.2);border-radius:10px;padding:7px 9px;background:#fff;min-width:0}
 .catrow .rm{border:0;background:#fde8e6;color:#b3261e;border-radius:50%;width:30px;height:30px;cursor:pointer;font-size:16px}
 .catbasis{display:flex;gap:8px;align-items:center;font-size:12.5px;margin-right:auto}
 .catseg{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin:0 0 10px}.catseg .tg-l{font-size:10.5px;font-weight:800;letter-spacing:.14em;text-transform:uppercase;color:var(--gold)}
-.genin{font:inherit;font-size:13px;border:1px solid rgba(38,66,40,.2);border-radius:8px;padding:4px 6px;background:#fff}
+.agein{width:58px;font:inherit;font-size:13px;border:1px solid rgba(38,66,40,.2);border-radius:8px;padding:4px 6px;background:#fff}.genin{font:inherit;font-size:13px;border:1px solid rgba(38,66,40,.2);border-radius:8px;padding:4px 6px;background:#fff}
 @media (max-width:700px){.catrow{grid-template-columns:1fr 1fr;}.catrow.head{display:none}}
 .custn{margin-top:8px;width:180px;font:inherit;border:1px solid rgba(38,66,40,.25);border-radius:10px;padding:8px 10px}.custn.hidden{display:none}
 .teamin{width:110px;font:inherit;font-size:13px;border:1px solid transparent;border-radius:8px;padding:4px 8px;background:rgba(255,255,255,.6)}.teamin:hover,.teamin:focus{border-color:rgba(38,66,40,.3);background:#fff}
@@ -599,7 +599,7 @@ thead th,.regtbl th{z-index:6}tbody .slider,tbody .seg-ind{z-index:0}
     <label>Full name<input id="plName" required maxlength="80"></label>
     <div class="tn2"><label>Email (their login)<input id="plEmail" type="email" required></label><label>Mobile<input id="plMobile" inputmode="tel"></label></div>
     <div class="tn2"><label>Home club<input id="plClub"></label><label>Handicap index<input id="plHcp" type="number" step="0.1" min="-10" max="54" placeholder="N/A"></label></div>
-    <div class="tn2"><label>Gender<select id="plGender"><option value="">–</option><option value="M">Male</option><option value="F">Female</option></select></label><label>Password for the player app<input id="plPw" placeholder="Leave blank to keep their current one"></label></div>
+    <div class="tn2"><label>Age<input id="plAge" type="number" min="5" max="110" placeholder="optional"></label><label>Gender<select id="plGender"><option value="">–</option><option value="M">Male</option><option value="F">Female</option></select></label><label>Password for the player app<input id="plPw" placeholder="Leave blank to keep their current one"></label></div>
     <div class="tn2"><label>Playing on<select id="plDay"></select></label><label>Team <span class="muted" style="font-weight:400">(team formats)</span><input id="plTeam" maxlength="30" placeholder="e.g. Team 1"></label></div>
   </div>
   <p class="auth-message" id="plMsg"></p>
@@ -648,7 +648,7 @@ async function selectAll(table, columns, order){
 async function loadLive(){
   const [cities, players, scores, holes] = await Promise.all([
     selectAll("cities", "*", "start_date"),
-    selectAll("participants", "id,city_id,full_name,gender,mobile,email,home_club,handicap_index,playing_handicap,hcp_mode,s36_handicap,team,play_day,tshirt_size,category,payment_status,accommodation,airport_transfer,registered_at,import_batch", "id"),
+    selectAll("participants", "id,city_id,full_name,gender,age,mobile,email,home_club,handicap_index,playing_handicap,hcp_mode,s36_handicap,team,play_day,tshirt_size,category,payment_status,accommodation,airport_transfer,registered_at,import_batch", "id"),
     selectAll("scores", "*", "participant_id"),
     selectAll("holes", "*", "hole")
   ]);
@@ -848,9 +848,9 @@ function fillParticipants(){
   wirePicker(pk, id => { if(id != null) S.pCity = id; fillParticipants(); }, true);
   const all = S.pCity==="all", rows = filteredPlayers();
   const reg = rows.some(p => p.category || p.tshirt_size || p.payment_status);
-  $("#pHead").innerHTML = `<th>#</th><th>Player</th>${all?"<th>Tournament</th>":""}<th>M/F</th><th>Day</th><th>Team</th><th>Home club</th><th class="r">HCP index</th><th>Mobile</th><th>Email</th>${reg?"<th>Category</th><th>T-shirt</th><th>Payment</th><th>Accom.</th><th>Transfer</th>":""}${!all && S.ev?.get(S.pCity)?.cards.size ? `<th class="r">${G.metricLabel(fmtOf(cityById(S.pCity)))}</th>` : ""}`;
+  $("#pHead").innerHTML = `<th>#</th><th>Player</th>${all?"<th>Tournament</th>":""}<th>M/F</th><th>Age</th><th>Day</th><th>Team</th><th>Home club</th><th class="r">HCP index</th><th>Mobile</th><th>Email</th>${reg?"<th>Category</th><th>T-shirt</th><th>Payment</th><th>Accom.</th><th>Transfer</th>":""}${!all && S.ev?.get(S.pCity)?.cards.size ? `<th class="r">${G.metricLabel(fmtOf(cityById(S.pCity)))}</th>` : ""}`;
   const showNet = !all && !!S.ev?.get(S.pCity)?.cards.size;
-  $("#pBody").innerHTML = rows.map((p,i) => `<tr${hasCard(p) ? ` class="clickable" data-pid="${p.id}" title="View scorecard"` : ""}><td class="muted num">${i+1}</td><td><b>${esc(p.full_name)}</b></td>${all?`<td>${esc(cityById(p.city_id).name)}</td>`:""}<td><select class="genin" data-gp="${p.id}" aria-label="Gender of ${esc(p.full_name)}"><option value="" ${!p.gender?"selected":""}>–</option><option value="M" ${p.gender==="M"?"selected":""}>M</option><option value="F" ${p.gender==="F"?"selected":""}>F</option></select></td><td>${nDays(cityById(p.city_id)) > 1 ? `<select class="dayin" data-dp="${p.id}" aria-label="Day for ${esc(p.full_name)}">${dayOpts(cityById(p.city_id), p.play_day || 1)}</select>` : '<span class="muted">Day 1</span>'}</td><td><input class="teamin" data-tp="${p.id}" value="${esc(p.team||"")}" placeholder="–" maxlength="30" aria-label="Team for ${esc(p.full_name)}"></td><td>${esc(p.home_club)}</td><td class="r num">${p.handicap_index == null ? '<span class="muted">N/A</span>' : Number(p.handicap_index).toFixed(1)}</td><td class="num">${esc(p.mobile)}</td><td><a class="mail" href="mailto:${esc(p.email)}">${esc(p.email)}</a></td>${reg?`<td>${esc(p.category||"")}</td><td>${esc(p.tshirt_size||"")}</td><td>${yn(p.payment_status)}</td><td>${yn(p.accommodation)}</td><td>${yn(p.airport_transfer)}</td>`:""}${showNet?`<td class="r num net">${metricOf(p)}</td>`:""}</tr>`).join("")
+  $("#pBody").innerHTML = rows.map((p,i) => `<tr${hasCard(p) ? ` class="clickable" data-pid="${p.id}" title="View scorecard"` : ""}><td class="muted num">${i+1}</td><td><b>${esc(p.full_name)}</b></td>${all?`<td>${esc(cityById(p.city_id).name)}</td>`:""}<td><select class="genin" data-gp="${p.id}" aria-label="Gender of ${esc(p.full_name)}"><option value="" ${!p.gender?"selected":""}>–</option><option value="M" ${p.gender==="M"?"selected":""}>M</option><option value="F" ${p.gender==="F"?"selected":""}>F</option></select></td><td><input class="agein" data-ap="${p.id}" type="number" min="5" max="110" value="${p.age ?? ""}" placeholder="–" aria-label="Age of ${esc(p.full_name)}"></td><td>${nDays(cityById(p.city_id)) > 1 ? `<select class="dayin" data-dp="${p.id}" aria-label="Day for ${esc(p.full_name)}">${dayOpts(cityById(p.city_id), p.play_day || 1)}</select>` : '<span class="muted">Day 1</span>'}</td><td><input class="teamin" data-tp="${p.id}" value="${esc(p.team||"")}" placeholder="–" maxlength="30" aria-label="Team for ${esc(p.full_name)}"></td><td>${esc(p.home_club)}</td><td class="r num">${p.handicap_index == null ? '<span class="muted">N/A</span>' : Number(p.handicap_index).toFixed(1)}</td><td class="num">${esc(p.mobile)}</td><td><a class="mail" href="mailto:${esc(p.email)}">${esc(p.email)}</a></td>${reg?`<td>${esc(p.category||"")}</td><td>${esc(p.tshirt_size||"")}</td><td>${yn(p.payment_status)}</td><td>${yn(p.accommodation)}</td><td>${yn(p.airport_transfer)}</td>`:""}${showNet?`<td class="r num net">${metricOf(p)}</td>`:""}</tr>`).join("")
     || `<tr><td colspan="8" class="muted" style="padding:28px;text-align:center">${
         S.pQuery.trim() ? `No players match “${esc(S.pQuery)}”.`
         : (!all && regOf(cityById(S.pCity))==="not_open") ? `Registration for ${esc(cityById(S.pCity).name)} (${range(cityById(S.pCity))}) opens closer to the event. Players will appear here as they register.`
@@ -1526,7 +1526,7 @@ function renderSetup(){
       </div>
     </div>
     <div class="hpwide"><div class="panel" id="catPanel"><h3>Prize categories</h3><p class="hint">Who competes against whom for prizes, across the whole tournament (all days). The <b>Overall</b> leaderboard is always there; add as many extra categories as you like. Players and admins see a tab for each.</p>
-      <div class="catpre"><span>Quick add:</span><button type="button" class="btn btn-ghost" data-pre="mw">Men + Women</button><button type="button" class="btn btn-ghost" data-pre="bands">Handicap bands 0–8 / 9–14 / 15–19 / 20–24</button><button type="button" class="btn btn-ghost" data-pre="mwbands">Men & Women × handicap bands</button></div>
+      <div class="catpre"><span>Quick add:</span><button type="button" class="btn btn-ghost" data-pre="mw">Men + Women</button><button type="button" class="btn btn-ghost" data-pre="bands">Handicap bands 0–8 / 9–14 / 15–19 / 20–24</button><button type="button" class="btn btn-ghost" data-pre="mwbands">Men & Women × handicap bands</button><button type="button" class="btn btn-ghost" data-pre="sen">Seniors 65+</button><button type="button" class="btn btn-ghost" data-pre="age">Age groups (under 40 / 40–54 / 55–64 / 65+)</button></div>
       <div id="catList"></div>
       <div class="actions"><label class="catbasis">Handicap used for bands <select id="catBasis"><option value="playing">Playing handicap (used in the game)</option><option value="index">Handicap index</option></select></label><span class="msg" id="catMsg"></span><button type="button" class="btn btn-ghost" id="catAdd">+ Add category</button><button type="button" class="btn btn-primary" id="catSave">Save categories</button></div></div></div>
     <div class="hpwide">        <div class="panel"><h3>Player handicaps</h3><p class="hint">${players.length} registered. For each player choose <b>Set number</b> (enter the approved handicap) or <b>Super 36</b> (they play a handicap round and the result appears here). Players see their handicap but can't change it.</p>
@@ -1767,11 +1767,11 @@ function renderSetup(){
   $("#catBasis").value = c.format?.cat_basis || "playing";
   function drawCats(){
     const L = $("#catList"), ps = playersIn(c.id).map(p => ({ ...p, playing_handicap: effHcp(p) })), basis = $("#catBasis").value;
-    L.innerHTML = `<div class="catrow head"><span>Category name</span><span>Who</span><span>Handicap from</span><span>to</span><span>Players</span><span></span></div>
-      <div class="catrow fixed"><b>Overall</b><span>Everyone</span><span>–</span><span>–</span><span>${ps.length}</span><span></span></div>`
+    L.innerHTML = `<div class="catrow head"><span>Category name</span><span>Who</span><span>Handicap from</span><span>to</span><span>Age from</span><span>to</span><span>Players</span><span></span></div>
+      <div class="catrow fixed"><b>Overall</b><span>Everyone</span><span>–</span><span>–</span><span>–</span><span>–</span><span>${ps.length}</span><span></span></div>`
       + CATS.map((k, i) => `<div class="catrow" data-i="${i}"><input data-f="name" value="${esc(k.name)}" placeholder="e.g. Men 0–12" maxlength="40">
         <select data-f="gender"><option value="any" ${k.gender==="any"?"selected":""}>Everyone</option><option value="M" ${k.gender==="M"?"selected":""}>Men</option><option value="F" ${k.gender==="F"?"selected":""}>Women</option></select>
-        <input data-f="hmin" type="number" min="-10" max="54" value="${k.hmin ?? ""}" placeholder="any"><input data-f="hmax" type="number" min="-10" max="54" value="${k.hmax ?? ""}" placeholder="any">
+        <input data-f="hmin" type="number" min="-10" max="54" value="${k.hmin ?? ""}" placeholder="any"><input data-f="hmax" type="number" min="-10" max="54" value="${k.hmax ?? ""}" placeholder="any"><input data-f="amin" type="number" min="5" max="110" value="${k.amin ?? ""}" placeholder="any"><input data-f="amax" type="number" min="5" max="110" value="${k.amax ?? ""}" placeholder="any">
         <span>${ps.filter(p => G.inCategory(k, p, basis)).length}</span><button type="button" class="rm" aria-label="Remove ${esc(k.name)}">×</button></div>`).join("")
       + (CATS.length ? "" : `<p class="muted" style="margin:8px 4px">No extra categories yet. Only the overall leaderboard will show.</p>`);
     L.querySelectorAll(".catrow[data-i]").forEach(row => { const k = CATS[+row.dataset.i];
@@ -1784,18 +1784,21 @@ function renderSetup(){
     if(pre === "mw") CATS.push({ id: uid(), name: "Men", gender: "M", hmin: null, hmax: null }, { id: uid(), name: "Women", gender: "F", hmin: null, hmax: null });
     if(pre === "bands") band.forEach(([a,z]) => CATS.push({ id: uid(), name: `Handicap ${a}–${z}`, gender: "any", hmin: a, hmax: z }));
     if(pre === "mwbands") ["M","F"].forEach(g => band.forEach(([a,z]) => CATS.push({ id: uid(), name: `${g==="M"?"Men":"Women"} ${a}–${z}`, gender: g, hmin: a, hmax: z })));
+    if(pre === "sen") CATS.push({ id: uid(), name: "Seniors 65+", gender: "any", hmin: null, hmax: null, amin: 65, amax: null });
+    if(pre === "age") [["Under 40",null,39],["40–54",40,54],["55–64",55,64],["65+",65,null]].forEach(([n,a,z]) => CATS.push({ id: uid(), name: n, gender: "any", hmin: null, hmax: null, amin: a, amax: z }));
     drawCats(); }));
   $("#catAdd").addEventListener("click", () => { CATS.push({ id: uid(), name: `Category ${CATS.length + 1}`, gender: "any", hmin: null, hmax: null }); drawCats(); $("#catList .catrow:last-of-type input").focus(); });
   $("#catBasis").addEventListener("change", drawCats);
   $("#catSave").addEventListener("click", async () => {
     const m = $("#catMsg"); m.className = "msg";
     if(CATS.some(k => !k.name.trim())){ m.className = "msg err"; m.textContent = "Every category needs a name."; return; }
-    if(CATS.some(k => k.hmin != null && k.hmax != null && k.hmin > k.hmax)){ m.className = "msg err"; m.textContent = "Handicap 'from' must be lower than 'to'."; return; }
+    if(CATS.some(k => (k.hmin != null && k.hmax != null && k.hmin > k.hmax) || (k.amin != null && k.amax != null && k.amin > k.amax))){ m.className = "msg err"; m.textContent = "Handicap 'from' must be lower than 'to'."; return; }
     const fmt = { ...(c.format || {}), categories: CATS.map(k => ({ ...k, name: k.name.trim() })), cat_basis: $("#catBasis").value };
     const { error } = await supabaseClient.from("cities").update({ format: fmt }).eq("id", c.id);
     if(error){ m.className = "msg err"; m.textContent = error.message; return; }
     c.format = fmt; Object.assign(F, { categories: fmt.categories, cat_basis: fmt.cat_basis }); m.textContent = "Saved ✓"; toast(`${c.name}: ${CATS.length} prize categor${CATS.length===1?"y":"ies"} saved`);
     const noG = CATS.some(k => k.gender !== "any") && playersIn(c.id).some(p => !p.gender); if(noG) toast("Some players have no gender set: set it on the Players page");
+    const noA = CATS.some(k => k.amin != null || k.amax != null) && playersIn(c.id).some(p => p.age == null); if(noA) setTimeout(() => toast("Some players have no age set: add it on the Players page"), 2700);
   });
   drawCats();
   $("#qrBtn").addEventListener("click", showQR);
@@ -2519,6 +2522,7 @@ async function saveTeam(pid, team){
   if(error){ toast(error.message); return; } p.team = team; toast(team ? `${p.full_name} → ${team}` : `${p.full_name} removed from team`);
 }
 document.addEventListener("change", async e => { const i = e.target.closest?.(".teamin"); if(i) saveTeam(+i.dataset.tp, i.value);
+  const ai = e.target.closest?.(".agein"); if(ai){ const p = S.players.find(x => x.id === +ai.dataset.ap), v = ai.value === "" ? null : Math.max(5, Math.min(110, Math.round(+ai.value))); const { error } = await supabaseClient.from("participants").update({ age: v }).eq("id", p.id); if(error){ toast(error.message); return; } p.age = v; ai.value = v ?? ""; toast(`${p.full_name}: age ${v ?? "not set"}`); }
   const gi = e.target.closest?.(".genin"); if(gi){ const p = S.players.find(x => x.id === +gi.dataset.gp), v = gi.value || null; const { error } = await supabaseClient.from("participants").update({ gender: v }).eq("id", p.id); if(error){ toast(error.message); return; } p.gender = v; toast(`${p.full_name}: ${v === "M" ? "Male" : v === "F" ? "Female" : "not set"}`); }
   const d = e.target.closest?.(".dayin"); if(d){ const p = S.players.find(x => x.id === +d.dataset.dp), v = +d.value; const { error } = await supabaseClient.from("participants").update({ play_day: v }).eq("id", p.id); if(error){ toast(error.message); return; } p.play_day = v; toast(`${p.full_name} → Day ${v}`); } });
 async function makeTeams(){
@@ -2540,7 +2544,7 @@ function openPlayer(pid){
   $("#plTn").value = String(S.pCity !== "all" && S.pCity ? S.pCity : (L.find(c => c.status !== "completed") || L[0]).id);
   const fillDays = () => { $("#plDay").innerHTML = dayOpts(cityById(+$("#plTn").value), 1); $("#plDay").closest("label").style.display = nDays(cityById(+$("#plTn").value)) > 1 ? "" : "none"; };
   fillDays(); $("#plTn").onchange = fillDays;
-  ["plName","plEmail","plMobile","plClub","plHcp","plPw","plTeam"].forEach(k => $("#"+k).value = ""); $("#plGender").value = ""; $("#plMsg").textContent = "";
+  ["plName","plEmail","plMobile","plClub","plHcp","plPw","plTeam","plAge"].forEach(k => $("#"+k).value = ""); $("#plGender").value = ""; $("#plMsg").textContent = "";
   $("#plPw").value = "Golf@" + String(Math.floor(1000 + Math.random()*9000));
   d.showModal(); $("#plName").focus();
 }
@@ -2553,7 +2557,7 @@ $("#plForm").addEventListener("submit", async e => {
     const hcp = $("#plHcp").value === "" ? null : +$("#plHcp").value;
     const row = { city_id: cid, full_name: $("#plName").value.trim(), email, mobile: $("#plMobile").value.trim() || null, home_club: $("#plClub").value.trim() || null,
       handicap_index: hcp, playing_handicap: hcp == null ? null : Math.max(0, Math.min(54, Math.round(hcp * 125 / 113))), gender: $("#plGender").value || null,
-      team: $("#plTeam").value.trim() || null, play_day: +$("#plDay").value || 1, hcp_mode: cityById(cid).handicap_method === "super36" ? "super36" : "set", registered_at: new Date().toISOString() };
+      team: $("#plTeam").value.trim() || null, age: $("#plAge").value === "" ? null : Math.round(+$("#plAge").value), play_day: +$("#plDay").value || 1, hcp_mode: cityById(cid).handicap_method === "super36" ? "super36" : "set", registered_at: new Date().toISOString() };
     const { data:p, error } = await supabaseClient.from("participants").insert(row).select().single(); if(error) throw error;
     S.players.push(p);
     const pw = $("#plPw").value.trim();
