@@ -496,6 +496,10 @@ dialog.ckdlg.ccdlg{width:min(1180px,97vw)}
 .tnf{display:grid;gap:12px}.tnf label{display:grid;gap:5px;font-size:12.5px;font-weight:600;color:#3d4b40}.tnf input,.tnf select{font:inherit;font-weight:400;border:1px solid rgba(38,66,40,.2);border-radius:10px;padding:9px 11px;background:#fff}.tn2{display:grid;grid-template-columns:1fr 1fr;gap:12px}
 #tnDialog,#plDialog{max-width:560px;width:calc(100% - 24px)}
 #sOcrOn,#sOcrSet{display:none}
+.tc-facts .tc-setup{background:#fbe7d3;color:#8a4a14}
+.ready-list{list-style:none;margin:4px 0 14px;padding:0;display:grid;gap:6px}.ready-list li{font-size:13.5px;color:#7a877c}.ready-list li.ok{color:#1f6b3d;font-weight:600}
+.st-act{display:flex;gap:8px;flex-wrap:wrap}.panel.phase.hidden{display:none}
+.btn[disabled]{opacity:.5;cursor:not-allowed}
 .chips .chip{white-space:nowrap}
 @media (max-width:700px){.tkpis{grid-template-columns:1fr 1fr}.tn2{grid-template-columns:1fr}}
 </style>
@@ -560,15 +564,12 @@ dialog.ckdlg.ccdlg{width:min(1180px,97vw)}
   <div class="imphead"><div><div class="ckdlg-title">Import checklist</div><p class="ckdlg-intro">CSV, Excel or a paste from any sheet. Messy is fine: you'll see exactly how it will be arranged before anything is saved.</p></div><button type="button" class="cm-close" id="impClose" aria-label="Close">×</button></div>
   <div id="impBody"></div>
 </div></dialog>
-<dialog id="tnDialog" class="ckdlg"><form id="tnForm" method="dialog"><div class="ckdlg-title" id="tnTitle">New tournament</div><p class="ckdlg-intro">Set the basics now. Course card, scoring format and handicaps are in Tournament setup.</p>
+<dialog id="tnDialog" class="ckdlg"><form id="tnForm" method="dialog"><div class="ckdlg-title" id="tnTitle">New tournament</div><p class="ckdlg-intro">Just the basics here. Holes, rounds, scoring format, handicaps and the course card are chosen in Tournament setup; the tournament starts once all of them are set.</p>
   <div class="ckdlg-fields tnf">
     <label>Tournament name<input id="tnName" required maxlength="80" placeholder="e.g. ISL Winter Classic 2026"></label>
     <label>Venue / golf course<input id="tnVenue" maxlength="120" placeholder="e.g. Qutab Golf Course, New Delhi"></label>
     <div class="tn2"><label>Start date<input type="date" id="tnStart" required></label><label>End date<input type="date" id="tnEnd" required></label></div>
-    <div class="tn2"><label>Holes per round<select id="tnHoles"><option value="18">18 holes</option><option value="9">9 holes</option></select></label><label>Rounds<select id="tnRounds"><option>1</option><option>2</option><option>3</option><option>4</option></select></label></div>
-    <div class="tn2"><label>Scoring format<select id="tnScoring"><option value="stroke">Stroke play</option><option value="stableford">Stableford</option><option value="modified">Modified Stableford</option><option value="parbogey">Par / Bogey</option></select></label>
-      <label>Handicaps<select id="tnHcp"><option value="registered">Players' handicaps (set number)</option><option value="super36">Super 36 (worked out from the round)</option><option value="none">Gross only (no handicap)</option></select></label></div>
-    <label>Status<select id="tnStatus"><option value="upcoming">Upcoming</option><option value="live">Live</option><option value="completed">Completed</option></select></label>
+    <label id="tnStatusL">Status<select id="tnStatus"><option value="upcoming">Upcoming</option><option value="live">Live</option><option value="completed">Completed</option></select></label>
   </div>
   <p class="auth-message" id="tnMsg"></p>
   <div class="ckdlg-actions"><button class="btn btn-primary" type="submit" id="tnOk">Create tournament</button><button class="btn btn-ghost" type="button" id="tnCancel">Cancel</button><button class="btn btn-ghost" type="button" id="tnDelete" style="margin-left:auto;color:#b3261e">Delete tournament</button></div></form></dialog>
@@ -682,6 +683,16 @@ function statusPill(c){
 }
 
 /* ---------- views ---------- */
+const CHOICES = ["holes","rounds","scoring","basis","handicap"];
+const chosenOf = c => { const f = c.format || {}; return new Set(Array.isArray(f.chosen) ? f.chosen : Object.keys(f).length ? CHOICES : []); };
+function readiness(c){
+  const CH = chosenOf(c), H = (S.holesBy.get(c.id) || []).filter(h => h.hole <= c.holes_count);
+  const course = CH.has("holes") && H.length >= c.holes_count && H.every(h => h.par && h.stroke_index);
+  return [["Holes per round", CH.has("holes")], ["Number of rounds", CH.has("rounds")], ["Scoring format", CH.has("scoring")], ["Gross or net", CH.has("basis")],
+    ["Handicap source", CH.has("handicap")], ["Course card saved", course], ["At least one player", playersIn(c.id).length > 0]];
+}
+const isReady = c => readiness(c).every(x => x[1]);
+const started = c => c.status !== "upcoming" || c.scoring_open;
 function renderDashboard(){
   const T = legs().slice().sort((x,y) => ({live:0,upcoming:1,completed:2}[x.status] - {live:0,upcoming:1,completed:2}[y.status]) || (x.status==="completed" ? y.start_date.localeCompare(x.start_date) : x.start_date.localeCompare(y.start_date)));
   const nLive = T.filter(c => c.status==="live").length, nUp = T.filter(c => c.status==="upcoming").length, nDone = T.filter(c => c.status==="completed").length;
@@ -689,7 +700,7 @@ function renderDashboard(){
   const card = c => { const f = fmtOf(c), lb = leaderboard(c.id).slice(0,3), n = playersIn(c.id).length;
     return `<div class="tcard ${c.status}" data-tid="${c.id}">
       <div class="tc-top"><div><div class="tc-name">${esc(c.name)}</div><div class="tc-meta">${range(c)}${c.venue?` · ${esc(c.venue)}`:""}</div></div>${statusPill(c)}</div>
-      <div class="tc-facts"><span>${c.holes_count} holes${c.rounds_count>1?` × ${c.rounds_count} rounds`:""}</span><span>${esc(G.LABELS.scoring[f.scoring])}${f.handicap==="none"?" · Gross":f.basis==="net"?" · Net":""}</span><span>${n} player${n===1?"":"s"}</span>${c.scoring_open?'<span class="tc-open">Scoring open</span>':""}</div>
+      <div class="tc-facts">${chosenOf(c).has("holes")?`<span>${c.holes_count} holes${c.rounds_count>1?` × ${c.rounds_count} rounds`:""}</span>`:""}${chosenOf(c).has("scoring")?`<span>${esc(G.LABELS.scoring[f.scoring])}${!chosenOf(c).has("basis")?"":f.handicap==="none"||f.basis==="gross"?" · Gross":" · Net"}</span>`:""}<span>${n} player${n===1?"":"s"}</span>${c.scoring_open?'<span class="tc-open">Scoring open</span>':""}${!started(c) ? (() => { const r = readiness(c), n = r.filter(x => x[1]).length; return n === r.length ? '<span class="tc-open">Ready to start</span>' : `<span class="tc-setup">Setup ${n}/${r.length}</span>`; })() : ""}</div>
       <div class="tc-lb">${lb.length ? lb.map(r => `<div><span class="p">${r.tie?"T":""}${r.pos}</span><span class="nm">${esc(r.full_name)}</span><span class="m">${G.fmtMetric(f, r.sc)}</span><span class="t">${r.sc.complete?"F":r.sc.played}</span></div>`).join("") : `<div class="muted">${n ? "No scores yet" : "No players yet — add them in Players"}</div>`}</div>
       <div class="tc-act"><button class="btn btn-primary" data-go="scores">Leaderboard</button><button class="btn btn-ghost" data-go="participants">Players</button><button class="btn btn-ghost" data-go="setup">Setup</button><button class="btn btn-ghost" data-edit="1" title="Edit name, dates, status">Edit</button></div>
     </div>`; };
@@ -712,11 +723,9 @@ function openTournament(id){
   const c = id ? cityById(id) : null, d = $("#tnDialog"), today = new Date().toISOString().slice(0,10);
   $("#tnTitle").textContent = c ? `Edit · ${c.name}` : "New tournament"; $("#tnOk").textContent = c ? "Save changes" : "Create tournament";
   $("#tnName").value = c?.name || ""; $("#tnVenue").value = c?.venue || ""; $("#tnStart").value = c?.start_date || today; $("#tnEnd").value = c?.end_date || today;
-  $("#tnHoles").value = String(c?.holes_count === 9 ? 9 : 18); $("#tnRounds").value = String(c?.rounds_count || 1);
-  const f = c ? fmtOf(c) : null; $("#tnScoring").value = f?.scoring || "stroke"; $("#tnHcp").value = !c ? "registered" : f.handicap === "none" ? "none" : c.handicap_method === "super36" ? "super36" : "registered";
   $("#tnStatus").value = c?.status || "upcoming"; $("#tnMsg").textContent = "";
   $("#tnDelete").style.display = c ? "" : "none";
-  [$("#tnHoles"), $("#tnRounds"), $("#tnScoring"), $("#tnHcp")].forEach(x => x.closest("label").style.display = c ? "none" : "");
+  $("#tnStatusL").style.display = c ? "" : "none";
   d.dataset.id = id || ""; d.showModal();
 }
 $("#tnCancel").addEventListener("click", () => $("#tnDialog").close());
@@ -737,16 +746,11 @@ $("#tnForm").addEventListener("submit", async e => {
       const { error } = await supabaseClient.from("cities").update(base).eq("id", id); if(error) throw error;
       Object.assign(cityById(id), base); d.close(); toast("Tournament saved"); route(); return;
     }
-    const holesN = +$("#tnHoles").value, hcp = $("#tnHcp").value, scoring = $("#tnScoring").value;
-    const format = { scoring, basis: hcp === "none" ? "gross" : "net", handicap: hcp === "none" ? "none" : hcp === "super36" ? "system36" : "admin", qualifiers: 0, lb_visibility: "live", tiebreak: "countback", allowance: 100 };
-    const { data:c, error } = await supabaseClient.from("cities").insert({ ...base, holes_count: holesN, rounds_count: +$("#tnRounds").value, handicap_method: hcp === "super36" ? "super36" : "registered",
-      phase: hcp === "super36" ? "handicap" : "game", scoring_open: false, sort_order: S.cities.length + 1, created_by: S.email, format }).select().single();
+    const { data:c, error } = await supabaseClient.from("cities").insert({ ...base, status: "upcoming", holes_count: 18, rounds_count: 1, handicap_method: "registered",
+      phase: "game", scoring_open: false, sort_order: S.cities.length + 1, created_by: S.email, format: { chosen: [] } }).select().single();
     if(error) throw error;
-    const PAR18 = [4,4,3,5,4,4,3,4,5,4,3,4,5,4,4,3,5,4], SI18 = [7,3,15,1,11,9,17,5,13,8,16,2,12,6,10,18,4,14];
-    const holes = Array.from({length: holesN}, (_,i) => ({ city_id: c.id, hole: i+1, par: PAR18[i], stroke_index: holesN === 9 ? [4,2,8,1,6,5,9,3,7][i] : SI18[i], yards: {} }));
-    const hq = await supabaseClient.from("holes").insert(holes).select(); if(hq.error) throw hq.error;
-    S.cities.push(c); S.holesBy.set(c.id, hq.data); S.ev.set(c.id, { cards: new Map(), at: new Date() });
-    d.close(); toast(`${c.name} created · set the course card next`); S.setupCity = c.id; location.hash = "setup"; route();
+    S.cities.push(c); S.holesBy.set(c.id, []); S.ev.set(c.id, { cards: new Map(), at: new Date() });
+    d.close(); toast(`${c.name} created · now choose its format and course`); S.setupCity = c.id; location.hash = "setup"; route();
   }catch(err){ console.error(err); $("#tnMsg").textContent = err.message || "Could not save"; }
   finally{ btn.disabled = false; }
 });
@@ -1390,13 +1394,15 @@ function renderSetup(){
   const draft = { tees: (Array.isArray(c.tees) && c.tees.length ? c.tees : [{key:"black",name:"Black",color:"#1b1b1b"},{key:"blue",name:"Blue",color:"#2b5fb8"}]).map(t => ({...t})), holes: c.holes_count || 18, rounds: c.rounds_count || 1, method: c.handicap_method === "tbc" ? "registered" : c.handicap_method, open: !!c.scoring_open };
   const players = playersIn(c.id).slice().sort((a,b) => a.full_name.localeCompare(b.full_name));
   const F = JSON.parse(JSON.stringify(fmtOf(c)));
+  const CH = chosenOf(c), on = (k, x) => CH.has(k) && x ? "on" : "";
   const v = $("#v-setup");
   v.innerHTML = `
     <div class="h-row"><h2>Tournament setup</h2><button type="button" class="btn btn-ghost" id="qrBtn" style="margin-left:auto">Player app QR code</button><span class="sub" style="flex-basis:100%;text-align:right">Design the course, the format and each player's handicap. Players see these but can't change them.</span></div><div class="hr"></div>
     <div class="toolbar"><div class="chips" id="suChips">${L.map(x => `<button class="chip ${x.id===c.id?"on":""}" data-c="${x.id}">${x.scoring_open?'<span class="dot"></span>':""}${esc(x.name)}</button>`).join("")}</div></div>
     <div class="setup-grid">
       <div style="display:grid;gap:16px">
-        <div class="panel phase"><h3>Tournament phase</h3><p class="hint">Run the handicap round first. The full-game scorecard opens for everyone only when you switch to Full game.</p>
+        <div class="panel startp" id="startPanel"></div>
+        <div class="panel phase ${F.handicap==="system36"||players.some(p=>p.hcp_mode==="super36")?"":"hidden"}"><h3>Tournament phase</h3><p class="hint">Run the handicap round first. The full-game scorecard opens for everyone only when you switch to Full game.</p>
           <div class="phases" id="phSeg">
             <button type="button" data-p="handicap" class="${(c.phase||"handicap")==="handicap"?"on":""}"><b>1 · Handicap round</b><span>Super 36 players play their handicap card. Full game locked.</span></button>
             <button type="button" data-p="game" class="${c.phase==="game"?"on":""}"><b>2 · Full game</b><span>Scorecard open to all, with their handicap shown.</span></button>
@@ -1405,17 +1411,16 @@ function renderSetup(){
         </div>
         <div class="panel"><h3>Tournament format</h3><p class="hint">${esc(c.name)} · ${range(c)} · ${esc(c.venue||"")}</p>
           <div class="fgrid">
-            <label>Holes per round<div class="seg" id="suHoles">${[9,18].map(n => `<button type="button" data-n="${n}" class="${draft.holes===n?"on":""}">${n} holes</button>`).join("")}<input type="number" id="suHolesN" min="1" max="18" value="${draft.holes}" style="width:70px" aria-label="Custom number of holes"></div></label>
-            <label>Number of rounds<div class="seg" id="suRounds">${[1,2,3,4].map(n => `<button type="button" data-n="${n}" class="${draft.rounds===n?"on":""}">${n}</button>`).join("")}</div></label>
-            <label class="switch"><input type="checkbox" id="suOpen" ${draft.open?"checked":""}> Score entry open for players</label>
+            <label>Holes per round<div class="seg" id="suHoles">${[9,18].map(n => `<button type="button" data-n="${n}" class="${on("holes", draft.holes===n)}">${n} holes</button>`).join("")}<input type="number" id="suHolesN" min="1" max="18" value="${CH.has("holes")?draft.holes:""}" placeholder="Other" style="width:70px" aria-label="Custom number of holes"></div></label>
+            <label>Number of rounds<div class="seg" id="suRounds">${[1,2,3,4].map(n => `<button type="button" data-n="${n}" class="${on("rounds", draft.rounds===n)}">${n}</button>`).join("")}</div></label>
           </div>
-          <div class="actions"><span class="msg" id="suFmtMsg"></span><button class="btn btn-primary" id="suFmtSave">Save format</button></div>
+          <div class="actions"><span class="msg" id="suFmtMsg"></span><button class="btn btn-primary" id="suFmtSave">Save holes &amp; rounds</button></div>
         </div>
         <div class="panel"><h3>Competition format</h3><p class="hint">How cards turn into a leaderboard. Players see a plain-English summary of these rules.</p>
           <div class="fgrid">
-            <label>Scoring format<div class="optcards" id="fScoring">${Object.entries({stroke:"Lowest strokes wins (medal)", stableford:"Points per hole, most wins", modified:"Bonus for birdies, minus for bogeys", parbogey:"Win / halve / lose each hole vs par"}).map(([k,d]) => `<button type="button" data-v="${k}" class="${F.scoring===k?"on":""}"><b>${G.LABELS.scoring[k]}</b><span>${d}</span></button>`).join("")}</div></label>
-            <label>Gross or net<div class="seg" id="fBasis">${["net","gross"].map(k => `<button type="button" data-v="${k}" class="${F.basis===k?"on":""}">${k==="net"?"Net (handicap applied)":"Gross (scratch)"}</button>`).join("")}</div></label>
-            <label>Handicap source<select id="fHcp">${Object.entries(G.LABELS.handicap).filter(([k]) => k==="admin" || k==="none" || k===F.handicap).map(([k,l]) => `<option value="${k}" ${F.handicap===k?"selected":""}>${l}</option>`).join("")}</select></label>
+            <label>Scoring format<div class="optcards" id="fScoring">${Object.entries({stroke:"Lowest strokes wins (medal)", stableford:"Points per hole, most wins", modified:"Bonus for birdies, minus for bogeys", parbogey:"Win / halve / lose each hole vs par"}).map(([k,d]) => `<button type="button" data-v="${k}" class="${on("scoring", F.scoring===k)}"><b>${G.LABELS.scoring[k]}</b><span>${d}</span></button>`).join("")}</div></label>
+            <label>Gross or net<div class="seg" id="fBasis">${["net","gross"].map(k => `<button type="button" data-v="${k}" class="${on("basis", F.basis===k)}">${k==="net"?"Net (handicap applied)":"Gross (scratch)"}</button>`).join("")}</div></label>
+            <label>Handicap source<select id="fHcp">${CH.has("handicap")?"":'<option value="" selected disabled>Select…</option>'}${Object.entries(G.LABELS.handicap).filter(([k]) => k==="admin" || k==="none" || k===F.handicap).map(([k,l]) => `<option value="${k}" ${CH.has("handicap")&&F.handicap===k?"selected":""}>${l}</option>`).join("")}</select></label>
             <div id="fHcpHelp" class="hint" style="margin:-6px 0 0"></div>
             <div id="fS36" class="hidden"><label>Super 36 handicap-round points <span class="muted">(per hole vs par, gross)</span></label><div class="ptable" id="fS36Tbl"></div>
               <div class="two" style="margin-top:8px"><label>Start value (18 holes)<input type="number" id="fS36Base" min="1" max="72" value="${F.s36_base}"></label><button type="button" class="btn btn-ghost" id="fS36Reset" style="align-self:end">Reset to standard 2/1/0</button></div></div>
@@ -1517,18 +1522,18 @@ function renderSetup(){
   });
 
   // format controls
-  const setHoles = n => { draft.holes = Math.min(18, Math.max(1, n || 18)); $("#suHolesN").value = draft.holes; v.querySelectorAll("#suHoles button").forEach(b => b.classList.toggle("on", +b.dataset.n === draft.holes)); F.peoria_holes = F.peoria_holes.filter(h => h <= draft.holes); drawCourse(); syncFormat(); };
+  const setHoles = n => { CH.add("holes"); draft.holes = Math.min(18, Math.max(1, n || 18)); $("#suHolesN").value = draft.holes; v.querySelectorAll("#suHoles button").forEach(b => b.classList.toggle("on", +b.dataset.n === draft.holes)); F.peoria_holes = F.peoria_holes.filter(h => h <= draft.holes); drawCourse(); syncFormat(); };
   v.querySelectorAll("#suHoles button").forEach(b => b.addEventListener("click", () => setHoles(+b.dataset.n)));
   $("#suHolesN").addEventListener("change", e => setHoles(+e.target.value));
-  v.querySelectorAll("#suRounds button").forEach(b => b.addEventListener("click", () => { draft.rounds = +b.dataset.n; v.querySelectorAll("#suRounds button").forEach(x => x.classList.toggle("on", x === b)); preview(); }));
+  v.querySelectorAll("#suRounds button").forEach(b => b.addEventListener("click", () => { CH.add("rounds"); draft.rounds = +b.dataset.n; v.querySelectorAll("#suRounds button").forEach(x => x.classList.toggle("on", x === b)); preview(); }));
   v.querySelectorAll("#suChips .chip").forEach(b => b.addEventListener("click", () => { S.setupCity = +b.dataset.c; renderSetup(); }));
 
   // ---- competition format wiring
   const HCP_HELP = { admin: "Each player's handicap comes from the list below: an approved number, or the result of their Super 36 handicap round.", system36: "Super 36: handicap = start value − points earned on the day's card. Set the points table below (standard: par or better 2, bogey 1, double+ 0). No pre-set handicaps needed.", peoria: "Pick hidden holes. Handicap = over-par on those holes (each capped at double bogey), scaled to the round.", none: "Everyone plays off scratch." };
   function syncFormat(){
-    v.querySelectorAll("#fScoring button").forEach(b => b.classList.toggle("on", b.dataset.v === F.scoring));
-    v.querySelectorAll("#fBasis button").forEach(b => b.classList.toggle("on", b.dataset.v === F.basis));
-    $("#fHcpHelp").textContent = HCP_HELP[F.handicap];
+    v.querySelectorAll("#fScoring button").forEach(b => b.classList.toggle("on", CH.has("scoring") && b.dataset.v === F.scoring));
+    v.querySelectorAll("#fBasis button").forEach(b => b.classList.toggle("on", CH.has("basis") && b.dataset.v === F.basis));
+    $("#fHcpHelp").textContent = CH.has("handicap") ? HCP_HELP[F.handicap] : "Choose where each player's handicap comes from.";
     $("#fPeoria").classList.toggle("hidden", F.handicap !== "peoria");
     $("#fS36").classList.toggle("hidden", !(F.handicap === "system36" || F.handicap === "admin"));
     $("#fS36Tbl").innerHTML = ["albatross","eagle","birdie","par","bogey","double"].map(k => `<label>${k==="double"?"Double+":k[0].toUpperCase()+k.slice(1)}<input type="number" data-k="${k}" value="${F.s36[k]}" min="-10" max="20"></label>`).join("");
@@ -1547,9 +1552,9 @@ function renderSetup(){
     preview();
   }
   function preview(){ $("#fPreview").innerHTML = `<div class="tag">What players will read</div>` + G.explain(F, draft.holes, draft.rounds).map(t => `<p>${t}</p>`).join(""); }
-  v.querySelectorAll("#fScoring button").forEach(b => b.addEventListener("click", () => { F.scoring = b.dataset.v; syncFormat(); }));
-  v.querySelectorAll("#fBasis button").forEach(b => b.addEventListener("click", () => { F.basis = b.dataset.v; syncFormat(); }));
-  $("#fHcp").addEventListener("change", e => { F.handicap = e.target.value; if(F.handicap==="none") F.basis = "gross"; syncFormat(); });
+  v.querySelectorAll("#fScoring button").forEach(b => b.addEventListener("click", () => { CH.add("scoring"); F.scoring = b.dataset.v; syncFormat(); }));
+  v.querySelectorAll("#fBasis button").forEach(b => b.addEventListener("click", () => { CH.add("basis"); F.basis = b.dataset.v; syncFormat(); }));
+  $("#fHcp").addEventListener("change", e => { CH.add("handicap"); F.handicap = e.target.value; if(F.handicap==="none"){ F.basis = "gross"; CH.add("basis"); } syncFormat(); });
   $("#fS36Base").addEventListener("input", e => { F.s36_base = Math.max(1, +e.target.value || 36); preview(); });
   $("#fS36Reset").addEventListener("click", () => { F.s36 = { ...G.FORMAT_DEFAULT.s36 }; F.s36_base = 36; $("#fS36Base").value = 36; syncFormat(); });
   $("#fAllow").addEventListener("input", e => { F.allowance = Math.max(0, +e.target.value || 0); preview(); });
@@ -1563,22 +1568,23 @@ function renderSetup(){
   $("#fSave").addEventListener("click", async () => {
     const m = $("#fMsg"); m.className = "msg";
     if(F.handicap === "peoria" && !F.peoria_holes.length){ m.className = "msg err"; m.textContent = "Pick the hidden Peoria holes first."; return; }
+    if(!["scoring","basis","handicap"].every(k => CH.has(k))){ m.className = "msg err"; m.textContent = "Choose a scoring format, gross or net, and a handicap source first."; return; }
     m.textContent = "Saving…";
-    const patch = { format: F, handicap_method: F.handicap === "system36" ? "super36" : "registered" };
+    const patch = { format: { ...F, chosen: [...CH] }, handicap_method: F.handicap === "system36" ? "super36" : "registered" };
     const { error } = await supabaseClient.from("cities").update(patch).eq("id", c.id);
     if(error){ m.className = "msg err"; m.textContent = error.message; return; }
-    Object.assign(c, patch); m.textContent = "Saved ✓"; toast(`${c.name}: ${G.LABELS.scoring[F.scoring]} saved`);
+    Object.assign(c, patch); m.textContent = "Saved ✓"; toast(`${c.name}: ${G.LABELS.scoring[F.scoring]} saved`); drawStart();
   });
 
   $("#suFmtSave").addEventListener("click", async () => {
-    const m = $("#suFmtMsg"); m.className = "msg"; m.textContent = "Saving…";
-    const patch = { holes_count: draft.holes, rounds_count: draft.rounds, scoring_open: $("#suOpen").checked };
-    if(patch.scoring_open && (S.holesBy.get(c.id) || []).filter(h => h.hole <= patch.holes_count).length < patch.holes_count){
-      m.className = "msg err"; m.textContent = "Save a complete course card before opening score entry."; return;
-    }
+    const m = $("#suFmtMsg"); m.className = "msg";
+    if(!CH.has("holes") || !CH.has("rounds")){ m.className = "msg err"; m.textContent = "Choose holes per round and number of rounds first."; return; }
+    m.textContent = "Saving…";
+    const saved = chosenOf(c); ["holes","rounds"].forEach(k => saved.add(k));
+    const patch = { holes_count: draft.holes, rounds_count: draft.rounds, format: { ...(c.format || {}), chosen: [...saved] } };
     const { error } = await supabaseClient.from("cities").update(patch).eq("id", c.id);
     if(error){ m.className = "msg err"; m.textContent = error.message; return; }
-    Object.assign(c, patch); m.textContent = "Saved ✓"; toast(`${c.name} format saved`);
+    Object.assign(c, patch); m.textContent = "Saved ✓"; toast(`${c.name}: ${draft.holes} holes × ${draft.rounds} round${draft.rounds>1?"s":""} saved`); drawStart();
     v.querySelectorAll("#suChips .chip").forEach(b => { if(+b.dataset.c === c.id) b.innerHTML = (c.scoring_open?'<span class="dot"></span>':"") + esc(c.name); });
   });
 
@@ -1621,9 +1627,31 @@ function renderSetup(){
       const f = await supabaseClient.from("cities").update({ holes_count: draft.holes }).eq("id", c.id);
       if(!f.error) c.holes_count = draft.holes;
     }
-    m.textContent = `Course saved ✓ · par ${payload.reduce((n,r)=>n+r.par,0)}`; toast(`${c.name} course card saved`);
+    m.textContent = `Course saved ✓ · par ${payload.reduce((n,r)=>n+r.par,0)}`; toast(`${c.name} course card saved`); drawStart();
   });
 
+  function drawStart(){
+    const el = $("#startPanel"), r = readiness(c), n = r.filter(x => x[1]).length, ok = n === r.length;
+    if(started(c)){
+      el.innerHTML = `<h3>Tournament status</h3><p class="hint">${c.status==="completed" ? "This tournament is completed. The final leaderboard stays visible to players." : c.scoring_open ? "Live: players can enter scores in the player app." : "Started, but score entry is paused."}</p>
+        <div class="st-act">${c.status!=="completed" ? `<button class="btn ${c.scoring_open?"btn-ghost":"btn-primary"}" id="stPause">${c.scoring_open?"Pause score entry":"Resume score entry"}</button><button class="btn btn-ghost" id="stDone">Mark completed</button>` : `<button class="btn btn-ghost" id="stReopen">Reopen</button>`}</div>`;
+      const upd = async (patch, msg) => { const { error } = await supabaseClient.from("cities").update(patch).eq("id", c.id); if(error){ toast(error.message); return; } Object.assign(c, patch); toast(msg); drawStart(); };
+      el.querySelector("#stPause")?.addEventListener("click", () => upd({ scoring_open: !c.scoring_open }, c.scoring_open ? "Score entry paused" : "Score entry open"));
+      el.querySelector("#stDone")?.addEventListener("click", () => { if(confirm(`Mark ${c.name} completed? Score entry will close.`)) upd({ status: "completed", scoring_open: false }, `${c.name} completed`); });
+      el.querySelector("#stReopen")?.addEventListener("click", () => upd({ status: "live" }, `${c.name} reopened`));
+      return;
+    }
+    el.innerHTML = `<h3>Start the tournament</h3><p class="hint">Players can start scoring once everything below is set. ${n}/${r.length} done.</p>
+      <ul class="ready-list">${r.map(([l, okk]) => `<li class="${okk?"ok":""}">${okk?"✓":"○"} ${l}</li>`).join("")}</ul>
+      <button class="btn btn-primary" id="stGo" ${ok?"":"disabled"} style="width:100%">${ok ? "Start tournament" : "Finish setup to start"}</button>`;
+    el.querySelector("#stGo").addEventListener("click", async () => {
+      const f = fmtOf(c), patch = { status: "live", scoring_open: true, phase: f.handicap === "system36" || players.some(p => p.hcp_mode === "super36" && p.s36_handicap == null) ? "handicap" : "game" };
+      const { error } = await supabaseClient.from("cities").update(patch).eq("id", c.id);
+      if(error){ toast(error.message); return; }
+      Object.assign(c, patch); toast(`${c.name} has started · players can enter scores`); renderSetup();
+    });
+  }
+  drawStart();
   $("#qrBtn").addEventListener("click", showQR);
 
   // ---- handicap list: Set number / Super 36

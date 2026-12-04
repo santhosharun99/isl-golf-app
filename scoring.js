@@ -32,7 +32,7 @@ export const FORMAT_DEFAULT = {
   s36_base: 36,                 // handicap = base - points (for 18 holes; halved for 9)
   peoria_holes: [],             // hidden holes for Peoria
   tiebreak: "countback",        // countback | lowhcp | share
-  qualifiers: 10,               // top N marked as qualifying
+  qualifiers: 0,                // top N marked as qualifying
   lb_visibility: "live",        // live | final | hidden  (what players can see)
 };
 
