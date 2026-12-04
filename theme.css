@@ -2,8 +2,8 @@
 @import url("https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,500;9..144,600&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap");
 
 :root{
-  --navy:#2F5532; --navy-2:#4E7D3F; --sunset:#E0894A; --sunset-2:#F2B27A; --cream:#FBF3E6; --fairway:#4E7B39;
-  --forest:#2F5532; --gold:#C9742F; --gold-soft:#FBE7D3; --olive:#4E7B39;
+  --navy:#0F7A43; --navy-2:#22B45E; --sunset:#FF7A1A; --sunset-2:#FFB347; --cream:#FFF8EC; --fairway:#22B45E;
+  --forest:#0F7A43; --gold:#F26B0F; --gold-soft:#FFE3C7; --olive:#16924F; --muted:#56705E; --ink:#10241A;
   --serif:'Fraunces',Georgia,serif; --sans:'Plus Jakarta Sans',system-ui,-apple-system,Segoe UI,sans-serif;
   --glass:rgba(255,252,246,.86); --glass-strong:rgba(255,252,246,.94); --ring:rgba(38,66,40,.10);
 }
@@ -13,7 +13,7 @@ html{background:#e9e1d2}
 body{font-family:var(--sans);background:transparent!important;letter-spacing:-.005em}
 body::before{content:"";position:fixed;inset:0;z-index:-2;background:url("bg.jpg") center 35%/cover no-repeat}
 body::after{content:"";position:fixed;inset:0;z-index:-1;
-  background:linear-gradient(180deg,rgba(251,243,230,.55) 0%,rgba(251,243,230,.66) 35%,rgba(246,240,229,.78) 100%)}
+  background:linear-gradient(180deg,rgba(255,250,240,.30) 0%,rgba(255,250,240,.45) 35%,rgba(255,250,240,.62) 100%)}
 h1,h2,h3{font-family:var(--serif);letter-spacing:-.01em}
 
 /* frosted surfaces over the picture */
@@ -30,7 +30,7 @@ table thead th,.tablewrap thead th{background:var(--navy)!important;color:#fff!i
 .btn:hover:not(:disabled){transform:translateY(-1px)}
 .btn:active:not(:disabled){transform:translateY(0) scale(.98)}
 .btn:disabled{opacity:.45;cursor:not-allowed}
-.btn-primary{background:linear-gradient(180deg,var(--navy-2),var(--navy))!important;color:#fff!important;border:0!important;box-shadow:0 6px 16px -8px rgba(38,66,40,.8)}
+.btn-primary{background:linear-gradient(180deg,var(--navy-2),var(--navy))!important;color:#fff!important;border:0!important;box-shadow:0 6px 16px -8px rgba(15,122,67,.7)}
 .btn-primary:hover:not(:disabled){box-shadow:0 10px 22px -10px rgba(38,66,40,.9)}
 .btn-ghost{background:rgba(255,255,255,.72)!important;color:var(--navy)!important;border:1px solid rgba(38,66,40,.14)!important}
 .btn-ghost:hover:not(:disabled){background:#fff!important;border-color:rgba(38,66,40,.28)!important;box-shadow:0 6px 14px -10px rgba(38,66,40,.6)}
@@ -48,7 +48,7 @@ a{color:var(--navy)}
 .slider>.on *,.slider>[aria-checked="true"] *{color:#fff!important}
 .slider>.on .ct{background:rgba(255,255,255,.18)!important;color:#fff!important}
 .slider>.seg-ind{position:absolute!important;z-index:0;left:0;top:0;width:0;height:0;pointer-events:none;border-radius:999px!important;
-  background:linear-gradient(180deg,var(--navy-2),var(--navy))!important;box-shadow:0 6px 16px -8px rgba(38,66,40,.85),inset 0 -2px 0 var(--sunset)!important;
+  background:linear-gradient(180deg,var(--navy-2),var(--navy))!important;box-shadow:0 6px 16px -8px rgba(15,122,67,.75),inset 0 -2px 0 var(--sunset)!important;
   transition:left .38s cubic-bezier(.3,1.25,.4,1),top .38s cubic-bezier(.3,1.25,.4,1),width .38s cubic-bezier(.3,1.25,.4,1),height .38s cubic-bezier(.3,1.25,.4,1),opacity .2s}
 .slider>.seg-ind.noanim{transition:none}
 .slider input{background:#fff;border-radius:999px}
@@ -79,3 +79,17 @@ nav.tabs.slider a{padding:8px 16px!important}
 .applogo{height:46px;width:auto;mix-blend-mode:multiply;display:block;flex:none}
 .applogo.big{height:96px;margin:0 auto 6px}
 header .applogo{height:40px}
+
+/* vibrant accents */
+body::before{filter:saturate(1.35) brightness(1.04)}
+.btn-primary{background:linear-gradient(135deg,#22B45E,#0F7A43)!important}
+.slider>.seg-ind{background:linear-gradient(135deg,#22B45E,#0F7A43)!important;box-shadow:0 8px 18px -8px rgba(15,122,67,.8),inset 0 -3px 0 #FF7A1A!important}
+table thead th,.tablewrap thead th{background:linear-gradient(135deg,#13894B,#0B5E34)!important}
+.pill.done,.pill.next{background:#E3F8EA!important;color:#0F7A43!important}
+.tcard.live{border-color:#FF9A3D!important;box-shadow:0 0 0 2px rgba(255,122,26,.35),0 14px 34px -18px rgba(15,122,67,.6)!important}
+.tc-lb .p,.tc-facts .tc-setup{color:#F26B0F}
+.mehero{background:linear-gradient(135deg,#22B45E 0%,#0F7A43 60%,#0B5E34 100%)!important}
+.mehero b{color:#fff}
+.lb td.pos{color:#F26B0F!important}
+.lb td.net{color:#0F7A43!important}
+h1,h2,h3{color:#0B5E34}
