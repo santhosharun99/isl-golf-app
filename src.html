@@ -834,7 +834,7 @@ function renderScores(){
         <td class="r num">${f.handicap==="none"?"0":(r.sc.hcpKnown?r.sc.hcp:`<span class="muted">~${r.sc.hcp}</span>`)}</td>${f.scoring==="stroke"&&f.basis==="net"&&f.handicap!=="none"?`<td class="r num">${r.sc.net ?? "–"}</td>`:""}
         <td class="r num net">${G.fmtMetric(f, r.sc)}</td>${f.qualifiers?`<td>${q?'<span class="pill q">Made cut</span>':""}</td>`:""}<td class="ccell">${ccPill(r.id)}<button type="button" class="btn btn-ghost cc-btn" data-cc="${r.id}" title="Photograph or upload this player's paper card and compare it with the entered scores">Check card</button></td></tr>`; }).join("")}
       </tbody></table></div><div class="count">${f.qualifiers?`Top ${f.qualifiers} finished cards (shaded) make the cut. `:""}~ = handicap still being worked out from an unfinished card.</div>`
-    : `<div class="empty"><h3>No scores yet for ${esc(c.name)}</h3><p>${regOf(c)==="open" ? `${playersIn(c.id).length} players registered.` : "Registration opens closer to the event."} Scores appear here live as players enter their cards${c.scoring_open?"":" once scoring is opened in Event setup"}.</p></div>`}`;
+    : `<div class="empty"><h3>No scores yet for ${esc(c.name)}</h3><p>${regOf(c)==="open" ? `${playersIn(c.id).length} players registered.` : "Registration opens closer to the event."} Scores appear here live as players enter their cards${c.scoring_open?"":" once scoring is opened in Tournament setup"}.</p></div>`}`;
   v.querySelectorAll("#sChips .chip").forEach(b => b.addEventListener("click", async () => { S.sCity = +b.dataset.c; if(!S.ev.get(S.sCity) && playersIn(S.sCity).length) await loadEvent(S.sCity); renderScores(); }));
   $("#sRefresh").addEventListener("click", async () => { await loadEvent(c.id); await loadChecks(c.id); renderScores(); toast("Scores refreshed"); });
   v.querySelectorAll(".cc-btn").forEach(b => b.addEventListener("click", e => { e.stopPropagation(); openCheck(+b.dataset.cc); }));
@@ -1015,7 +1015,7 @@ async function loadSavedPhoto(){ const path = CC.prior?.image_path; if(!path) re
 async function openCheck(pid, round = 1){
   const p = S.players.find(x => x.id === pid); if(!p) return;
   const c = cityById(p.city_id), holes = courseOf(c);
-  if(!holes.length) return toast("Set up the course card for this event first (Event setup).");
+  if(!holes.length) return toast("Set up the course card for this tournament first (Tournament setup).");
   if(!S.ev.get(c.id)) await loadEvent(c.id);
   Object.assign(CC, { pid, round, p, c, holes, img: null, imagePath: null, read: null, name: "", prior: ccOf(pid), locked: false });
   $("#ccTitle").textContent = `Check paper card · ${p.full_name}`;
@@ -1211,7 +1211,7 @@ async function saveCheck(status){
 const CS = {};
 function openCsvCheck(cid){
   const c = cityById(cid), holes = courseOf(c);
-  if(!holes.length) return toast("Set up the course card for this event first (Event setup).");
+  if(!holes.length) return toast("Set up the course card for this tournament first (Tournament setup).");
   Object.assign(CS, { c, holes, rows: null });
   $("#csTitle").textContent = `Cross-check scores from CSV · ${c.name}`;
   $("#csBody").innerHTML = `<p class="ckdlg-intro">Upload the event's scores typed from the paper cards (CSV or Excel). Each player is matched by email, or by name, and compared hole by hole with what they entered. Nothing changes until you choose.</p>
