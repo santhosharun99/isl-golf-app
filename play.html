@@ -230,6 +230,10 @@ main{padding:18px 18px calc(110px + env(safe-area-inset-bottom))!important}
 .card{border-radius:18px!important;overflow:hidden;box-shadow:0 10px 30px -18px rgba(38,66,40,.45)!important}
 .card thead th{background:rgba(255,255,255,.95)!important;color:#7a877c!important;font-size:10.5px!important;letter-spacing:.12em;text-transform:uppercase;border-bottom:1px solid rgba(38,66,40,.08)}
 .hcp,.stats,details.how,.banner{border-radius:16px!important}
+.cattabs{display:flex;gap:8px;overflow-x:auto;padding:2px 2px 8px;margin:0 -2px 4px;scrollbar-width:none}.cattabs::-webkit-scrollbar{display:none}
+.cattabs button{flex:none;font:inherit;font-size:13px;font-weight:600;border:1px solid rgba(15,122,67,.18);background:rgba(255,255,255,.85);color:#0F7A43;border-radius:999px;padding:8px 14px;cursor:pointer;white-space:nowrap}
+.cattabs button.mine{border-color:#FF9A3D}.cattabs button.on{background:linear-gradient(135deg,#22B45E,#0F7A43);color:#fff;border-color:transparent;box-shadow:0 8px 16px -10px rgba(15,122,67,.9)}
+.mycats{font-size:12.5px;color:#56705E;margin:0 4px 12px}.mycats b{color:#0B5E34}
 @media (min-width:700px){nav.tabs{width:360px}}
 </style>
 <script src="slide.js" defer></script>
@@ -258,7 +262,7 @@ const d0 = s => { const [y,m,d] = s.split("-").map(Number); return new Date(y,m-
 const range = c => { const a = d0(c.start_date), b = d0(c.end_date); return +a===+b ? `${a.getDate()} ${MON[a.getMonth()]}` : a.getMonth()===b.getMonth() ? `${a.getDate()}–${b.getDate()} ${MON[a.getMonth()]}` : `${a.getDate()} ${MON[a.getMonth()]} – ${b.getDate()} ${MON[b.getMonth()]}`; };
 const key = (r,h) => r + "-" + h;
 
-let hcard = new Map(), SCID = null, THCP = null, LBDAY = "all";
+let hcard = new Map(), SCID = null, THCP = null, LBDAY = "all", LBCAT = "all";
 const sid = () => SCID || P.id;
 let P = null, city = null, F = null, holes = [], card = new Map(), field = { players: [], cards: new Map(), restricted: false, at: null }, R = 1, TEE = null, timer = null;
 
@@ -274,7 +278,7 @@ async function boot(){
     t.innerHTML = E.map(e => `<option value="${e.id}" ${e.id===pid?"selected":""}>${esc(e.name)} · ${e.status==="live"?"Live":e.status==="completed"?"Completed":"Upcoming"}</option>`).join("");
     t.addEventListener("change", () => { try{ localStorage.setItem("isl.entry", t.value); }catch{} location.reload(); }); }
   const [pr, cr, hr, sr, hc] = await Promise.all([
-    sb.from("participants").select("id,full_name,home_club,handicap_index,playing_handicap,city_id,hcp_mode,s36_handicap,team,play_day").eq("id", pid).single(),
+    sb.from("participants").select("id,full_name,home_club,handicap_index,playing_handicap,city_id,hcp_mode,s36_handicap,team,play_day,gender").eq("id", pid).single(),
     sb.from("cities").select("*").eq("id", me.player.city_id).single(),
     sb.from("holes").select("*").eq("city_id", me.player.city_id).order("hole"),
     sb.from("hole_scores").select("round,hole,strokes").eq("participant_id", pid),
@@ -480,15 +484,22 @@ function renderLeaderboard(){
   const t = field.at, hhmm = t ? `${String(t.getHours()).padStart(2,"0")}:${String(t.getMinutes()).padStart(2,"0")}` : "";
   const DAYS = Math.max(1, city.days || 1);
   const players0 = field.players.length ? field.players : [{ ...P, is_me: true }];
-  const players = DAYS > 1 && LBDAY !== "all" ? players0.filter(p => (p.play_day || 1) === +LBDAY) : players0;
+  const CATS = (city.format && city.format.categories) || [], basis = city.format && city.format.cat_basis;
+  if(LBCAT !== "all" && !CATS.some(k => k.id === LBCAT)) LBCAT = "all";
+  const K = CATS.find(k => k.id === LBCAT);
+  const meP = { ...P, playing_handicap: eff() };
+  const players = players0.filter(p => (DAYS <= 1 || LBDAY === "all" || (p.play_day || 1) === +LBDAY) && (!K || G.inCategory(K, p, basis)));
+  const myCats = CATS.filter(k => G.inCategory(k, meP, basis));
+  const catTabs = CATS.length ? `<div class="cattabs"><button type="button" data-cat="all" class="${LBCAT==="all"?"on":""}">Overall</button>${CATS.map(k => `<button type="button" data-cat="${k.id}" class="${LBCAT===k.id?"on":""} ${myCats.includes(k)?"mine":""}">${esc(k.name)}</button>`).join("")}</div>
+    ${myCats.length ? `<p class="mycats">You compete in: <b>Overall</b>${myCats.map(k => `, <b>${esc(k.name)}</b>`).join("")}</p>` : ""}` : "";
   const rows = G.leaderboard(F, course(), city.rounds_count, players, field.cards);
   const dayTabs = DAYS > 1 ? `<div class="rtabs daytabs"><button type="button" data-day="all" class="${LBDAY==="all"?"on":""}">All days</button>${Array.from({length: DAYS}, (_, i) => { const x = d0(city.start_date); x.setDate(x.getDate() + i); return `<button type="button" data-day="${i+1}" class="${LBDAY===String(i+1)?"on":""}">Day ${i+1} · ${x.getDate()} ${MON[x.getMonth()]}</button>`; }).join("")}</div>` : "";
   const started = rows.filter(r => r.sc.played), done = rows.filter(r => r.sc.complete);
   const net = F.scoring === "stroke" && F.basis === "net" && F.handicap !== "none";
   $("#v-leaderboard").innerHTML = `
     <div class="lbh"><div><h2>Leaderboard</h2><small>${esc(G.LABELS.scoring[F.scoring])} · ${holes.length} holes${city.rounds_count>1?` × ${city.rounds_count}`:""} · ${started.length}/${rows.length} on course</small></div><button class="refresh" id="rf" aria-label="Refresh" title="Updated ${hhmm}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 11a8 8 0 1 0-2.3 5.7M20 4v7h-7" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/></svg></button></div>
-    ${(() => { const me = rows.find(r => r.is_me); if(!me) return ""; return `<div class="mehero"><div class="mh-pos"><span>Your position</span><b>${me.pos ? (me.tie?"T":"") + me.pos : "–"}</b><small>of ${rows.length}</small></div><div class="mh-stat"><span>${esc(G.metricLabel(F))}</span><b>${G.fmtMetric(F, me.sc)}</b></div><div class="mh-stat"><span>Thru</span><b>${me.sc.complete?"F":me.sc.played||"–"}</b></div></div>`; })()}
-    ${dayTabs}
+    ${(() => { const me = rows.find(r => r.is_me); if(!me) return ""; return `<div class="mehero"><div class="mh-pos"><span>Your position${K ? ` · ${esc(K.name)}` : ""}</span><b>${me.pos ? (me.tie?"T":"") + me.pos : "–"}</b><small>of ${rows.length}</small></div><div class="mh-stat"><span>${esc(G.metricLabel(F))}</span><b>${G.fmtMetric(F, me.sc)}</b></div><div class="mh-stat"><span>Thru</span><b>${me.sc.complete?"F":me.sc.played||"–"}</b></div></div>`; })()}
+    ${catTabs}${dayTabs}
     ${field.restricted ? `<div class="banner closed">The organisers have hidden the full leaderboard ${F.lb_visibility==="final"?"until the event is completed":"for this event"}. You can still see your own position below.</div>` : ""}
     <table class="lb"><thead><tr><th style="text-align:left">#</th><th>Player</th><th class="hide">HCP</th><th>Thru</th><th class="hide">Gross</th><th>${esc(G.metricLabel(F))}</th></tr></thead><tbody>
     ${rows.map((r,i) => { const q = !field.restricted && r.sc.complete && done.indexOf(r) > -1 && done.indexOf(r) < F.qualifiers;
@@ -497,6 +508,7 @@ function renderLeaderboard(){
     </tbody></table>
     <p class="legend">${F.scoring==="stroke" ? (net ? "Ranked on net to par for the holes played." : "Ranked on strokes to par for the holes played.") : "Ranked on points for the holes played."} Thru F = finished. ~ = handicap still being worked out. ${field.restricted||!F.qualifiers?"":`Shaded: top ${F.qualifiers} finished cards make the cut.`} Updates every 30 seconds · last ${hhmm}.</p>`;
   $("#rf").addEventListener("click", async () => { await loadField(); renderLeaderboard(); });
+  document.querySelectorAll(".cattabs button").forEach(b => b.addEventListener("click", () => { LBCAT = b.dataset.cat; renderLeaderboard(); }));
   document.querySelectorAll(".daytabs button").forEach(b => b.addEventListener("click", () => { LBDAY = b.dataset.day; renderLeaderboard(); }));
 }
 

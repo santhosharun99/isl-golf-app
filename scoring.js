@@ -395,3 +395,23 @@ export function explain(fmt, holesN, rounds) {
   parts.push(`${rounds} round${rounds > 1 ? "s" : ""} of ${holesN} holes. Ties: ${LABELS.tiebreak[fmt.tiebreak].toLowerCase()}.${fmt.qualifiers ? ` Top ${fmt.qualifiers} make the cut.` : ""}`);
   return parts;
 }
+
+/** Prize categories: [{ id, name, gender: "any"|"M"|"F", hmin, hmax }] (handicap bounds optional, inclusive).
+ *  basis "playing" uses the handicap used for the game (set number / handicap round), "index" the handicap index. */
+export function inCategory(cat, p, basis = "playing") {
+  if (!cat) return true;
+  if (cat.gender && cat.gender !== "any" && p.gender !== cat.gender) return false;
+  const hasRange = cat.hmin != null && cat.hmin !== "" || cat.hmax != null && cat.hmax !== "";
+  if (!hasRange) return true;
+  const h = basis === "index" ? p.handicap_index : p.playing_handicap;
+  if (h == null || h === "") return false;
+  if (cat.hmin != null && cat.hmin !== "" && +h < +cat.hmin) return false;
+  if (cat.hmax != null && cat.hmax !== "" && +h > +cat.hmax) return false;
+  return true;
+}
+export function categoryLabel(cat) {
+  if (!cat) return "Overall";
+  const g = cat.gender === "M" ? "Men" : cat.gender === "F" ? "Women" : "";
+  const r = (cat.hmin != null && cat.hmin !== "") || (cat.hmax != null && cat.hmax !== "") ? `HCP ${cat.hmin ?? 0}–${cat.hmax ?? "54"}` : "";
+  return [g, r].filter(Boolean).join(" · ") || "Everyone";
+}
