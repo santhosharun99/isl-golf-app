@@ -183,11 +183,60 @@ header{background:#fff;border-bottom:1px solid var(--bd);backdrop-filter:none}
 }
 .isl{height:30px;width:auto;flex:none;background:#fff;border-radius:7px;padding:3px 6px;box-sizing:content-box;border:1px solid rgba(0,0,0,.06)}.tsel{display:block;margin-top:4px;max-width:100%;font:inherit;font-size:12px;border:1px solid rgba(0,0,0,.15);border-radius:999px;padding:4px 10px;background:#fff}.tsel.hidden{display:none}.daytabs{margin:8px 0 10px;flex-wrap:wrap}</style>
 <link rel="stylesheet" href="theme.css">
+<style>
+/* ---- clean mobile layout ---- */
+header{position:static!important;z-index:auto!important;padding:calc(8px + env(safe-area-inset-top)) 18px 12px!important;background:transparent!important;border-bottom:0!important;backdrop-filter:none!important}
+.topbar{max-width:900px;margin:0 auto;display:flex;align-items:center;justify-content:space-between}
+.topbar .applogo{height:34px}
+.out{margin:0!important;width:38px;height:38px;padding:0!important;display:grid;place-items:center;border-radius:50%!important;background:rgba(255,255,255,.8)!important;border:1px solid rgba(38,66,40,.14)!important;color:var(--forest)}
+.out svg{width:18px;height:18px}
+.hrow{margin-top:10px!important}
+.who{min-width:0;flex:1}
+.who .hi{display:block;font-size:11px;letter-spacing:.14em;text-transform:uppercase;color:var(--gold);font-weight:700}
+.who b{font-size:24px!important;line-height:1.15;margin:2px 0 3px;letter-spacing:-.01em}
+.who #pevent{display:block;font-size:12.5px;line-height:1.4;color:#6b7a6e}
+.tsel{margin-top:8px!important;font-size:13px!important;font-weight:600;padding:8px 12px!important;border-color:rgba(38,66,40,.18)!important;background:rgba(255,255,255,.85)!important;width:auto;max-width:100%}
+nav.tabs{position:fixed!important;left:50%;transform:translateX(-50%);bottom:calc(12px + env(safe-area-inset-bottom));z-index:40;margin:0!important;width:min(340px,calc(100% - 36px));display:grid!important;grid-template-columns:1fr 1fr;
+  background:rgba(255,255,255,.92)!important;backdrop-filter:blur(16px);-webkit-backdrop-filter:blur(16px);box-shadow:0 12px 32px -12px rgba(38,66,40,.45),0 0 0 1px rgba(38,66,40,.08)}
+nav.tabs a{display:flex!important;flex-direction:column;align-items:center;gap:2px;padding:8px 0!important;font-size:11.5px!important;border:0!important}
+nav.tabs a svg{width:20px;height:20px}
+main{padding:18px 18px calc(110px + env(safe-area-inset-bottom))!important}
+#islInstall{bottom:calc(84px + env(safe-area-inset-bottom))!important}
+.lbh{align-items:center!important;margin:4px 2px 14px!important}
+.lbh h2{font-size:26px!important}
+.lbh small{display:block;margin-top:2px;font-size:12px}
+.refresh{width:40px;height:40px;padding:0!important;border-radius:50%!important;display:grid;place-items:center;flex:none}
+.refresh svg{width:18px;height:18px}
+.mehero{display:grid;grid-template-columns:1.3fr 1fr 1fr;gap:10px;margin:0 0 16px;padding:16px;border-radius:20px;color:#fff;
+  background:linear-gradient(135deg,var(--navy-2,#4E7D3F),var(--navy,#2F5532));box-shadow:0 14px 30px -16px rgba(38,66,40,.8)}
+.mehero span{display:block;font-size:10.5px;letter-spacing:.12em;text-transform:uppercase;opacity:.75;font-weight:700}
+.mehero b{display:block;font-family:var(--serif);font-size:30px;font-weight:500;line-height:1.1;margin-top:4px}
+.mehero small{font-size:12px;opacity:.75}
+.mh-stat{border-left:1px solid rgba(255,255,255,.18);padding-left:12px}
+.lb{border-radius:18px!important;box-shadow:0 10px 30px -18px rgba(38,66,40,.45)!important;background:rgba(255,255,255,.9)!important}
+.lb th{background:transparent!important;color:#7a877c!important;font-size:10.5px!important;letter-spacing:.12em;text-transform:uppercase;padding:12px 12px 8px!important;border-bottom:1px solid rgba(38,66,40,.08)}
+.lb td{padding:13px 12px!important;border-bottom:1px solid rgba(38,66,40,.06)!important;font-size:15px!important}
+.lb tr:last-child td{border-bottom:0!important}
+.lb td.pos{font-size:16px!important;width:34px!important;color:var(--gold)!important}
+.lb td .nm{font-weight:600;font-size:15px}
+.lb td .cl{font-size:12px!important;margin-top:1px}
+.lb td.net{font-weight:700;font-size:16px!important;color:var(--forest)}
+.lb tr.me td{background:rgba(224,137,74,.10)!important}
+.lb tr.me td:first-child{box-shadow:inset 3px 0 0 var(--sunset,#E0894A)}
+.lb tr.ns td{opacity:.55}
+.legend{font-size:11.5px!important;line-height:1.5;color:#7a877c;margin:12px 4px 0!important}
+.banner{border-radius:14px!important}
+.card{border-radius:18px!important;overflow:hidden;box-shadow:0 10px 30px -18px rgba(38,66,40,.45)!important}
+.card thead th{background:rgba(255,255,255,.95)!important;color:#7a877c!important;font-size:10.5px!important;letter-spacing:.12em;text-transform:uppercase;border-bottom:1px solid rgba(38,66,40,.08)}
+.hcp,.stats,details.how,.banner{border-radius:16px!important}
+@media (min-width:700px){nav.tabs{width:360px}}
+</style>
 <script src="slide.js" defer></script>
 </head>
 <body data-install="1">
 <header>
-  <div class="hrow"><img class="applogo" src="icons/islgolf-logo.png" alt="ISL Golf App"><div class="who"><b id="pname">…</b><small id="pevent"></small><select id="tsel" class="tsel hidden" aria-label="Switch tournament"></select></div><button class="out" id="out">Sign out</button></div>
+  <div class="topbar"><img class="applogo" src="icons/islgolf-logo.png" alt="ISL Golf App"><button class="out" id="out" aria-label="Sign out" title="Sign out"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 4h3a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-3M10 16l-4-4 4-4M6 12h10" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg></button></div>
+  <div class="hrow"><div class="who"><small class="hi">Welcome back</small><b id="pname">…</b><small id="pevent"></small><select id="tsel" class="tsel hidden" aria-label="Switch tournament"></select></div></div>
   <nav class="tabs" aria-label="Sections"><a href="#leaderboard" data-v="leaderboard"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg><span>Leaderboard</span></a><a href="#scorecard" data-v="scorecard"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="3" width="16" height="18" rx="2" fill="none" stroke="currentColor" stroke-width="2"/><path d="M8 8h8M8 12h8M8 16h5" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg><span>My scorecard</span></a></nav>
 </header>
 <main>
@@ -435,15 +484,16 @@ function renderLeaderboard(){
   const started = rows.filter(r => r.sc.played), done = rows.filter(r => r.sc.complete);
   const net = F.scoring === "stroke" && F.basis === "net" && F.handicap !== "none";
   $("#v-leaderboard").innerHTML = `
-    <div class="lbh"><div><h2>${esc(city.name)} leaderboard</h2><small>${esc(G.LABELS.scoring[F.scoring])} · ${city.rounds_count} round${city.rounds_count>1?"s":""} × ${holes.length} holes · ${started.length} of ${rows.length} on the card · updated ${hhmm}</small></div><button class="refresh" id="rf">Refresh</button></div>
+    <div class="lbh"><div><h2>Leaderboard</h2><small>${esc(G.LABELS.scoring[F.scoring])} · ${holes.length} holes${city.rounds_count>1?` × ${city.rounds_count}`:""} · ${started.length}/${rows.length} on course</small></div><button class="refresh" id="rf" aria-label="Refresh" title="Updated ${hhmm}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 11a8 8 0 1 0-2.3 5.7M20 4v7h-7" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/></svg></button></div>
+    ${(() => { const me = rows.find(r => r.is_me); if(!me) return ""; return `<div class="mehero"><div class="mh-pos"><span>Your position</span><b>${me.pos ? (me.tie?"T":"") + me.pos : "–"}</b><small>of ${rows.length}</small></div><div class="mh-stat"><span>${esc(G.metricLabel(F))}</span><b>${G.fmtMetric(F, me.sc)}</b></div><div class="mh-stat"><span>Thru</span><b>${me.sc.complete?"F":me.sc.played||"–"}</b></div></div>`; })()}
     ${dayTabs}
     ${field.restricted ? `<div class="banner closed">The organisers have hidden the full leaderboard ${F.lb_visibility==="final"?"until the event is completed":"for this event"}. You can still see your own position below.</div>` : ""}
-    <table class="lb"><thead><tr><th style="text-align:left">Pos</th><th>Player</th><th class="hide">HCP</th><th>Thru</th><th class="hide">Gross</th><th>${esc(G.metricLabel(F))}</th></tr></thead><tbody>
+    <table class="lb"><thead><tr><th style="text-align:left">#</th><th>Player</th><th class="hide">HCP</th><th>Thru</th><th class="hide">Gross</th><th>${esc(G.metricLabel(F))}</th></tr></thead><tbody>
     ${rows.map((r,i) => { const q = !field.restricted && r.sc.complete && done.indexOf(r) > -1 && done.indexOf(r) < F.qualifiers;
       return `<tr class="${q?"q":""} ${r.is_me?"me":""} ${r.sc.played?"":"ns"}"><td class="pos num">${r.pos ? (r.tie?"T":"") + r.pos : "–"}</td><td><span class="nm">${esc(r.full_name)}</span><span class="cl">${esc(r.home_club)}</span></td>
       <td class="hide num">${F.handicap==="none"?0:r.sc.played?(r.sc.hcpKnown?r.sc.hcp:"~"+r.sc.hcp):(F.handicap==="admin"?(r.playing_handicap??"–"):"–")}</td><td class="num">${r.sc.complete?"F":r.sc.played?(city.rounds_count>1?`${r.sc.played}/${r.sc.total}`:r.sc.played):"–"}</td><td class="hide num">${r.sc.played?r.sc.gross:"–"}</td><td class="num net">${G.fmtMetric(F, r.sc)}</td></tr>`; }).join("")}
     </tbody></table>
-    <p class="legend">${F.scoring==="stroke" ? (net ? "Ranked on net to par for the holes played." : "Ranked on strokes to par for the holes played.") : "Ranked on points for the holes played."} Thru F = finished. ~ = handicap still being worked out. ${field.restricted||!F.qualifiers?"":`Shaded: top ${F.qualifiers} finished cards make the cut.`} Updates every 30 seconds.</p>`;
+    <p class="legend">${F.scoring==="stroke" ? (net ? "Ranked on net to par for the holes played." : "Ranked on strokes to par for the holes played.") : "Ranked on points for the holes played."} Thru F = finished. ~ = handicap still being worked out. ${field.restricted||!F.qualifiers?"":`Shaded: top ${F.qualifiers} finished cards make the cut.`} Updates every 30 seconds · last ${hhmm}.</p>`;
   $("#rf").addEventListener("click", async () => { await loadField(); renderLeaderboard(); });
   document.querySelectorAll(".daytabs button").forEach(b => b.addEventListener("click", () => { LBDAY = b.dataset.day; renderLeaderboard(); }));
 }
