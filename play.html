@@ -181,7 +181,7 @@ header{background:#fff;border-bottom:1px solid var(--bd);backdrop-filter:none}
   .card td{padding:6px 3px}
   .step button{width:38px;height:44px}.step input{width:44px}
 }
-.isl{height:30px;width:auto;flex:none;background:#fff;border-radius:7px;padding:3px 6px;box-sizing:content-box;border:1px solid rgba(0,0,0,.06)}.tsel{display:block;margin-top:4px;max-width:100%;font:inherit;font-size:12px;border:1px solid rgba(0,0,0,.15);border-radius:999px;padding:4px 10px;background:#fff}.tsel.hidden{display:none}</style>
+.isl{height:30px;width:auto;flex:none;background:#fff;border-radius:7px;padding:3px 6px;box-sizing:content-box;border:1px solid rgba(0,0,0,.06)}.tsel{display:block;margin-top:4px;max-width:100%;font:inherit;font-size:12px;border:1px solid rgba(0,0,0,.15);border-radius:999px;padding:4px 10px;background:#fff}.tsel.hidden{display:none}.daytabs{margin:8px 0 10px;flex-wrap:wrap}</style>
 <link rel="stylesheet" href="theme.css">
 <script src="slide.js" defer></script>
 </head>
@@ -208,7 +208,7 @@ const d0 = s => { const [y,m,d] = s.split("-").map(Number); return new Date(y,m-
 const range = c => { const a = d0(c.start_date), b = d0(c.end_date); return +a===+b ? `${a.getDate()} ${MON[a.getMonth()]}` : a.getMonth()===b.getMonth() ? `${a.getDate()}–${b.getDate()} ${MON[a.getMonth()]}` : `${a.getDate()} ${MON[a.getMonth()]} – ${b.getDate()} ${MON[b.getMonth()]}`; };
 const key = (r,h) => r + "-" + h;
 
-let hcard = new Map(), SCID = null, THCP = null;
+let hcard = new Map(), SCID = null, THCP = null, LBDAY = "all";
 const sid = () => SCID || P.id;
 let P = null, city = null, F = null, holes = [], card = new Map(), field = { players: [], cards: new Map(), restricted: false, at: null }, R = 1, TEE = null, timer = null;
 
@@ -224,7 +224,7 @@ async function boot(){
     t.innerHTML = E.map(e => `<option value="${e.id}" ${e.id===pid?"selected":""}>${esc(e.name)} · ${e.status==="live"?"Live":e.status==="completed"?"Completed":"Upcoming"}</option>`).join("");
     t.addEventListener("change", () => { try{ localStorage.setItem("isl.entry", t.value); }catch{} location.reload(); }); }
   const [pr, cr, hr, sr, hc] = await Promise.all([
-    sb.from("participants").select("id,full_name,home_club,handicap_index,playing_handicap,city_id,hcp_mode,s36_handicap,team").eq("id", pid).single(),
+    sb.from("participants").select("id,full_name,home_club,handicap_index,playing_handicap,city_id,hcp_mode,s36_handicap,team,play_day").eq("id", pid).single(),
     sb.from("cities").select("*").eq("id", me.player.city_id).single(),
     sb.from("holes").select("*").eq("city_id", me.player.city_id).order("hole"),
     sb.from("hole_scores").select("round,hole,strokes").eq("participant_id", pid),
@@ -238,7 +238,9 @@ async function boot(){
   card = new Map(sr.data.map(r => [key(r.round, r.hole), r.strokes]));
   R = 1; while(R < city.rounds_count && holes.every(h => card.get(key(R, h.hole)))) R++;
   $("#pname").textContent = P.full_name;
-  $("#pevent").textContent = `${city.name} · ${range(city)} · ${city.venue || ""}`;
+  const DAYS = Math.max(1, city.days || 1);
+  if(DAYS > 1){ const x = d0(city.start_date); x.setDate(x.getDate() + (P.play_day || 1) - 1); LBDAY = String(P.play_day || 1); }
+  $("#pevent").textContent = `${city.name} · ${DAYS > 1 ? (() => { const x = d0(city.start_date); x.setDate(x.getDate() + (P.play_day || 1) - 1); return `You play Day ${P.play_day || 1} · ${x.getDate()} ${MON[x.getMonth()]}`; })() : range(city)} · ${city.venue || ""}`;
   $("#loading").remove();
   await loadField();
   if(G.ONE_BALL.has(F.team_format) && P.team){   // one team card, kept on the captain (lowest id); anyone in the team can enter it
@@ -271,6 +273,12 @@ const course = () => holes.map(h => ({ hole: h.hole, par: h.par, stroke_index: h
 const eff = () => P.hcp_mode === "super36" ? P.s36_handicap : P.playing_handicap;
 const Pg = () => ({ ...P, playing_handicap: THCP != null ? THCP : eff() });
 const mine = () => G.scorePlayer(F, course(), city.rounds_count, card, Pg());
+function myDayInfo(){
+  const DAYS = Math.max(1, city.days || 1), day = P.play_day || 1, x = d0(city.start_date); x.setDate(x.getDate() + day - 1);
+  const iso = `${x.getFullYear()}-${String(x.getMonth()+1).padStart(2,"0")}-${String(x.getDate()).padStart(2,"0")}`;
+  const today = new Date().toLocaleDateString("en-CA", { timeZone: "Asia/Kolkata" });
+  return { ok: DAYS <= 1 || today === iso, day, label: `${x.getDate()} ${MON[x.getMonth()]}` };
+}
 const isHcpPhase = () => (city.phase || "handicap") === "handicap";
 const s36F = () => G.normaliseFormat({ ...F, s36: F.hcp_round === "stableford36" ? { albatross: 5, eagle: 4, birdie: 3, par: 2, bogey: 1, double: 0 } : F.s36, handicap: "system36", scoring: "stroke", basis: "gross", allowance: 100, hcp_max: 99, max_score: "none" });
 
@@ -278,7 +286,7 @@ const s36F = () => G.normaliseFormat({ ...F, s36: F.hcp_round === "stableford36"
 function cls(s, par){ if(!s) return ""; const d = s - par; return d <= -2 ? "eagle" : d === -1 ? "birdie" : d === 0 ? "" : d === 1 ? "bogey" : "dbl"; }
 function hcpCard(sc){
   const rd = sc.rounds[R-1], n = holes.length;
-  if(F.handicap === "admin") return { v: eff() == null ? "–" : rd.hcp, title: "Your handicap for this game", sub: `${P.hcp_mode === "super36" ? `From your ${G.HR_LABEL[F.hcp_round || "s36"]} handicap round (${P.s36_handicap ?? "pending"})` : "Approved by the tournament office"}${F.allowance!==100?` · ${F.allowance}% allowance applied`:""}${city.rounds_count>1?` · per round`:""}.`, lock: "🔒 Locked" };
+  if(F.handicap === "admin") return { v: eff() == null ? "–" : rd.hcp, title: "Your handicap for this game", sub: `${P.hcp_mode === "super36" ? `From your ${G.HR_LABEL[F.hcp_round || "s36"]} handicap round (${P.s36_handicap ?? "pending"})` : "Set by the tournament admin"}${F.allowance!==100?` · ${F.allowance}% allowance applied`:""}${city.rounds_count>1?` · per round`:""}.`, lock: "🔒 Locked" };
   if(F.handicap === "system36"){ const base = Math.round((F.s36_base ?? 36) * n / 18), t = F.s36;
     return { v: rd.played ? (rd.hcpKnown ? rd.hcp : "~" + rd.hcp) : base, title: rd.hcpKnown ? "Your Super 36 handicap" : "Super 36 handicap (so far)", sub: `Starts at ${base}. Points: birdie ${t.birdie}, par ${t.par}, bogey ${t.bogey}, double+ ${t.double}${t.eagle!==t.birdie?`, eagle ${t.eagle}`:""}. Handicap = ${base} − points. ${rd.hcpKnown ? "Final for this round." : "Estimate until the round is complete."}`, lock: "Auto" }; }
   if(F.handicap === "peoria") return { v: rd.hcpKnown ? rd.hcp : "?", title: "Peoria handicap", sub: "Worked out from hidden holes when the round is complete.", lock: "Hidden holes" };
@@ -289,7 +297,8 @@ function renderScorecard(){
   const HC = isHcpPhase();                       // Super 36 handicap round
   const FN = HC ? s36F() : F;
   if(HC) R = 1;
-  const open = city.scoring_open && (HC ? true : !isHcpPhase());
+  const myDay = myDayInfo();
+  const open = city.scoring_open && (HC ? true : !isHcpPhase()) && (HC || myDay.ok);
   const sc = HC ? G.scorePlayer(FN, course(), 1, hcard, {}) : mine(), rd = sc.rounds[R-1], hc = HC ? s36Box(rd) : hcpCard(sc);
   const tees = (Array.isArray(city.tees) && city.tees.length) ? city.tees : [{key:"black",name:"Black",color:"#1b1b1b"},{key:"blue",name:"Blue",color:"#2b5fb8"}];
   if(!TEE || !tees.some(t => t.key === TEE)){ try{ TEE = localStorage.getItem("igc.tee." + city.id); }catch(e){} if(!tees.some(t => t.key === TEE)) TEE = tees[0].key; }
@@ -314,7 +323,7 @@ function renderScorecard(){
   $("#v-scorecard").innerHTML = `
     ${HC ? `<div class="phasebar"><span class="step on">1 · Handicap round</span><span class="step">2 · Full game</span></div>
     <div class="banner ${open?"open":"closed"}">${open ? '<span class="dot"></span> <span><b>${G.HR_LABEL[F.hcp_round || "s36"]} handicap round.</b> This card sets your handicap for the full game. Each hole saves instantly.</span>' : "Handicap entry is closed. Your card is read-only."}</div>`
-    : `<div class="banner ${open?"open":"closed"}">${open ? '<span class="dot"></span> Full game is open. Tap − / + or type your strokes; each hole saves instantly.' : "Scoring is closed for this event. Your card is read-only."}</div>`}
+    : `<div class="banner ${open?"open":"closed"}">${open ? '<span class="dot"></span> Full game is open. Tap − / + or type your strokes; each hole saves instantly.' : (city.scoring_open && !myDay.ok ? `You play on <b>Day ${myDay.day} · ${myDay.label}</b>. Your card opens on that day; until then it's read-only.` : "Scoring is closed for this event. Your card is read-only.")}</div>`}
     <details class="how"><summary>How ${HC ? "your handicap is worked out" : "this event is scored"} · <b>${HC ? G.HR_LABEL[F.hcp_round || "s36"] : esc(G.LABELS.scoring[FN.scoring])}</b></summary>${(HC ? [G.HR_HELP[F.hcp_round || "s36"]] : G.explain(FN, holes.length, city.rounds_count)).map(t => `<p>${t}</p>`).join("")}</details>
     <div class="hcp"><div class="v num">${hc.v}</div><p><b>${hc.title}</b><small>${hc.sub}</small></p><span class="lock">${hc.lock}</span></div>
     ${roundTabs}
@@ -349,7 +358,7 @@ function renderSetHandicap(){
   $("#v-scorecard").innerHTML = `
     <div class="phasebar"><span class="step on">1 · Handicap round</span><span class="step">2 · Full game</span></div>
     <div class="hcp big"><div class="v num">${h ?? "–"}</div><p><b>${h != null ? "Your approved handicap" : "Handicap to be confirmed"}</b>
-      <small>${h != null ? "Set by the tournament office. You don't need to play a handicap round." : "The tournament office hasn't entered your handicap yet."}</small></p><span class="lock">🔒 Set by admin</span></div>
+      <small>${h != null ? "Set by the tournament admin. You don't need to play a handicap round." : "The tournament admin hasn't entered your handicap yet."}</small></p><span class="lock">🔒 Set by admin</span></div>
     <div class="banner closed">The full-game scorecard opens when the organiser starts the game. Pull down or come back here to check.</div>
     <details class="how" open><summary>How this event is scored · <b>${esc(G.LABELS.scoring[F.scoring])}</b></summary>${G.explain(F, holes.length, city.rounds_count).map(t => `<p>${t}</p>`).join("")}</details>`;
 }
@@ -418,12 +427,16 @@ function renderLeaderboard(){
     return;
   }
   const t = field.at, hhmm = t ? `${String(t.getHours()).padStart(2,"0")}:${String(t.getMinutes()).padStart(2,"0")}` : "";
-  const players = field.players.length ? field.players : [{ ...P, is_me: true }];
+  const DAYS = Math.max(1, city.days || 1);
+  const players0 = field.players.length ? field.players : [{ ...P, is_me: true }];
+  const players = DAYS > 1 && LBDAY !== "all" ? players0.filter(p => (p.play_day || 1) === +LBDAY) : players0;
   const rows = G.leaderboard(F, course(), city.rounds_count, players, field.cards);
+  const dayTabs = DAYS > 1 ? `<div class="rtabs daytabs"><button type="button" data-day="all" class="${LBDAY==="all"?"on":""}">All days</button>${Array.from({length: DAYS}, (_, i) => { const x = d0(city.start_date); x.setDate(x.getDate() + i); return `<button type="button" data-day="${i+1}" class="${LBDAY===String(i+1)?"on":""}">Day ${i+1} · ${x.getDate()} ${MON[x.getMonth()]}</button>`; }).join("")}</div>` : "";
   const started = rows.filter(r => r.sc.played), done = rows.filter(r => r.sc.complete);
   const net = F.scoring === "stroke" && F.basis === "net" && F.handicap !== "none";
   $("#v-leaderboard").innerHTML = `
     <div class="lbh"><div><h2>${esc(city.name)} leaderboard</h2><small>${esc(G.LABELS.scoring[F.scoring])} · ${city.rounds_count} round${city.rounds_count>1?"s":""} × ${holes.length} holes · ${started.length} of ${rows.length} on the card · updated ${hhmm}</small></div><button class="refresh" id="rf">Refresh</button></div>
+    ${dayTabs}
     ${field.restricted ? `<div class="banner closed">The organisers have hidden the full leaderboard ${F.lb_visibility==="final"?"until the event is completed":"for this event"}. You can still see your own position below.</div>` : ""}
     <table class="lb"><thead><tr><th style="text-align:left">Pos</th><th>Player</th><th class="hide">HCP</th><th>Thru</th><th class="hide">Gross</th><th>${esc(G.metricLabel(F))}</th></tr></thead><tbody>
     ${rows.map((r,i) => { const q = !field.restricted && r.sc.complete && done.indexOf(r) > -1 && done.indexOf(r) < F.qualifiers;
@@ -432,6 +445,7 @@ function renderLeaderboard(){
     </tbody></table>
     <p class="legend">${F.scoring==="stroke" ? (net ? "Ranked on net to par for the holes played." : "Ranked on strokes to par for the holes played.") : "Ranked on points for the holes played."} Thru F = finished. ~ = handicap still being worked out. ${field.restricted||!F.qualifiers?"":`Shaded: top ${F.qualifiers} finished cards make the cut.`} Updates every 30 seconds.</p>`;
   $("#rf").addEventListener("click", async () => { await loadField(); renderLeaderboard(); });
+  document.querySelectorAll(".daytabs button").forEach(b => b.addEventListener("click", () => { LBDAY = b.dataset.day; renderLeaderboard(); }));
 }
 
 /* ---------- routing ---------- */

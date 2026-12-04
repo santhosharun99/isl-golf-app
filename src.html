@@ -502,6 +502,7 @@ dialog.ckdlg.ccdlg{width:min(1180px,97vw)}
 .tpick .tp-main select{border-color:var(--navy,#2F5532);box-shadow:inset 0 0 0 1px var(--navy,#2F5532)}
 @media (max-width:760px){.tpick{grid-template-columns:1fr 1fr 1fr}.tpick .tp-main{grid-column:1/-1}}
 thead th,.regtbl th{z-index:6}tbody .slider,tbody .seg-ind{z-index:0}
+.dayseg{margin:0 0 12px}.daytag{font-size:11px;font-weight:700;color:#8a4a14;background:#fbe7d3;border-radius:999px;padding:2px 8px;margin-left:4px}.dayin{font:inherit;font-size:13px;border:1px solid rgba(38,66,40,.2);border-radius:8px;padding:4px 6px;background:#fff}
 .custn{margin-top:8px;width:180px;font:inherit;border:1px solid rgba(38,66,40,.25);border-radius:10px;padding:8px 10px}.custn.hidden{display:none}
 .teamin{width:110px;font:inherit;font-size:13px;border:1px solid transparent;border-radius:8px;padding:4px 8px;background:rgba(255,255,255,.6)}.teamin:hover,.teamin:focus{border-color:rgba(38,66,40,.3);background:#fff}
 #fTeam{font:inherit;border:1px solid rgba(38,66,40,.2);border-radius:10px;padding:8px 10px;background:#fff}#fExtra.hidden,#fTeamOpts.hidden{display:none}
@@ -577,7 +578,8 @@ thead th,.regtbl th{z-index:6}tbody .slider,tbody .seg-ind{z-index:0}
   <div class="ckdlg-fields tnf">
     <label>Tournament name<input id="tnName" required maxlength="80" placeholder="e.g. ISL Winter Classic 2026"></label>
     <label>Venue / golf course<input id="tnVenue" maxlength="120" placeholder="e.g. Qutab Golf Course, New Delhi"></label>
-    <div class="tn2"><label>Start date<input type="date" id="tnStart" required></label><label>End date<input type="date" id="tnEnd" required></label></div>
+    <div class="tn2"><label>Start date<input type="date" id="tnStart" required></label><label>Number of days<input type="number" id="tnDays" min="1" max="30" value="1" required></label></div>
+    <label>End date<input type="date" id="tnEnd" required><span class="hint" style="margin:2px 0 0">Set automatically from the start date and number of days.</span></label>
     <label id="tnStatusL">Status<select id="tnStatus"><option value="upcoming">Upcoming</option><option value="live">Live</option><option value="completed">Completed</option></select></label>
   </div>
   <p class="auth-message" id="tnMsg"></p>
@@ -589,7 +591,7 @@ thead th,.regtbl th{z-index:6}tbody .slider,tbody .seg-ind{z-index:0}
     <div class="tn2"><label>Email (their login)<input id="plEmail" type="email" required></label><label>Mobile<input id="plMobile" inputmode="tel"></label></div>
     <div class="tn2"><label>Home club<input id="plClub"></label><label>Handicap index<input id="plHcp" type="number" step="0.1" min="-10" max="54" placeholder="N/A"></label></div>
     <div class="tn2"><label>Gender<select id="plGender"><option value="">–</option><option value="M">Male</option><option value="F">Female</option></select></label><label>Password for the player app<input id="plPw" placeholder="Leave blank to keep their current one"></label></div>
-    <label>Team <span class="muted" style="font-weight:400">(for team formats, e.g. "Team 1")</span><input id="plTeam" maxlength="30"></label>
+    <div class="tn2"><label>Playing on<select id="plDay"></select></label><label>Team <span class="muted" style="font-weight:400">(team formats)</span><input id="plTeam" maxlength="30" placeholder="e.g. Team 1"></label></div>
   </div>
   <p class="auth-message" id="plMsg"></p>
   <div class="ckdlg-actions"><button class="btn btn-primary" type="submit" id="plOk">Add player</button><button class="btn btn-ghost" type="button" id="plCancel">Cancel</button></div></form></dialog>
@@ -637,7 +639,7 @@ async function selectAll(table, columns, order){
 async function loadLive(){
   const [cities, players, scores, holes] = await Promise.all([
     selectAll("cities", "*", "start_date"),
-    selectAll("participants", "id,city_id,full_name,gender,mobile,email,home_club,handicap_index,playing_handicap,hcp_mode,s36_handicap,team,tshirt_size,category,payment_status,accommodation,airport_transfer,registered_at,import_batch", "id"),
+    selectAll("participants", "id,city_id,full_name,gender,mobile,email,home_club,handicap_index,playing_handicap,hcp_mode,s36_handicap,team,play_day,tshirt_size,category,payment_status,accommodation,airport_transfer,registered_at,import_batch", "id"),
     selectAll("scores", "*", "participant_id"),
     selectAll("holes", "*", "hole")
   ]);
@@ -663,9 +665,10 @@ const legs = () => S.cities.filter(c => !c.is_final);
 const finale = () => S.cities.find(c => c.is_final);
 const cityById = id => S.cities.find(c => c.id === id);
 const playersIn = cid => S.players.filter(p => p.city_id === cid);
-function leaderboard(cid, all){
+function leaderboard(cid, all, day){
   const c = cityById(cid), ev = S.ev?.get(cid); if(!ev) return [];
-  const rows = G.leaderboard(fmtOf(c), courseOf(c), c.rounds_count || 1, playersIn(cid).map(p => ({ ...p, playing_handicap: effHcp(p) })), ev.cards);
+  const ps = playersIn(cid).filter(p => !day || day === "all" || (p.play_day || 1) === +day);
+  const rows = G.leaderboard(fmtOf(c), courseOf(c), c.rounds_count || 1, ps.map(p => ({ ...p, playing_handicap: effHcp(p) })), ev.cards);
   return all ? rows : rows.filter(r => r.sc.played > 0);
 }
 const qualifiers = cid => { const c = cityById(cid); return leaderboard(cid).filter(r => r.sc.complete).slice(0, fmtOf(c).qualifiers); };
@@ -700,10 +703,15 @@ function readiness(c){
   const course = CH.has("holes") && H.length >= c.holes_count && H.every(h => h.par && h.stroke_index);
   return [["Holes per round", CH.has("holes")], ["Number of rounds", CH.has("rounds")], ["Scoring format", CH.has("scoring")], ["Gross or net", CH.has("basis")],
     ["Handicap source", CH.has("handicap")], ["Individual or team format", CH.has("team")], ["Course card saved", course], ["At least one player", playersIn(c.id).length > 0],
+    ...(nDays(c) > 1 ? [["Players on every day (" + Array.from({length: nDays(c)}, (_, i) => playersIn(c.id).filter(p => (p.play_day || 1) === i+1).length).join(" / ") + ")", Array.from({length: nDays(c)}, (_, i) => playersIn(c.id).some(p => (p.play_day || 1) === i+1)).every(Boolean)]] : []),
     ...((c.format?.team_format || "none") !== "none" ? [["Every player in a team", playersIn(c.id).length > 0 && playersIn(c.id).every(p => (p.team||"").trim())]] : [])];
 }
 const isReady = c => readiness(c).every(x => x[1]);
 const started = c => c.status !== "upcoming" || c.scoring_open;
+const nDays = c => Math.max(1, c?.days || 1);
+const dayDate = (c, d) => { const x = d0(c.start_date); x.setDate(x.getDate() + d - 1); return `${x.getDate()} ${MON[x.getMonth()]}`; };
+const dayOpts = (c, cur) => Array.from({length: nDays(c)}, (_, i) => `<option value="${i+1}" ${+cur === i+1 ? "selected" : ""}>Day ${i+1} · ${dayDate(c, i+1)}</option>`).join("");
+S.sDay = "all";
 function renderDashboard(){
   const T = legs().slice().sort((x,y) => ({live:0,upcoming:1,completed:2}[x.status] - {live:0,upcoming:1,completed:2}[y.status]) || (x.status==="completed" ? y.start_date.localeCompare(x.start_date) : x.start_date.localeCompare(y.start_date)));
   const nLive = T.filter(c => c.status==="live").length, nUp = T.filter(c => c.status==="upcoming").length, nDone = T.filter(c => c.status==="completed").length;
@@ -711,7 +719,7 @@ function renderDashboard(){
   const card = c => { const f = fmtOf(c), lb = leaderboard(c.id).slice(0,3), n = playersIn(c.id).length;
     return `<div class="tcard ${c.status}" data-tid="${c.id}">
       <div class="tc-top"><div><div class="tc-name">${esc(c.name)}</div><div class="tc-meta">${range(c)}${c.venue?` · ${esc(c.venue)}`:""}</div></div>${statusPill(c)}</div>
-      <div class="tc-facts">${chosenOf(c).has("holes")?`<span>${c.holes_count} holes${c.rounds_count>1?` × ${c.rounds_count} rounds`:""}</span>`:""}${chosenOf(c).has("scoring")?`<span>${esc(G.LABELS.scoring[f.scoring])}${!chosenOf(c).has("basis")?"":f.handicap==="none"||f.basis==="gross"?" · Gross":" · Net"}</span>`:""}<span>${n} player${n===1?"":"s"}</span>${c.scoring_open?'<span class="tc-open">Scoring open</span>':""}${!started(c) ? (() => { const r = readiness(c), n = r.filter(x => x[1]).length; return n === r.length ? '<span class="tc-open">Ready to start</span>' : `<span class="tc-setup">Setup ${n}/${r.length}</span>`; })() : ""}</div>
+      <div class="tc-facts">${nDays(c)>1?`<span>${nDays(c)} days</span>`:""}${chosenOf(c).has("holes")?`<span>${c.holes_count} holes${c.rounds_count>1?` × ${c.rounds_count} rounds`:""}</span>`:""}${chosenOf(c).has("scoring")?`<span>${esc(G.LABELS.scoring[f.scoring])}${!chosenOf(c).has("basis")?"":f.handicap==="none"||f.basis==="gross"?" · Gross":" · Net"}</span>`:""}<span>${n} player${n===1?"":"s"}</span>${c.scoring_open?'<span class="tc-open">Scoring open</span>':""}${!started(c) ? (() => { const r = readiness(c), n = r.filter(x => x[1]).length; return n === r.length ? '<span class="tc-open">Ready to start</span>' : `<span class="tc-setup">Setup ${n}/${r.length}</span>`; })() : ""}</div>
       <div class="tc-lb">${lb.length ? lb.map(r => `<div><span class="p">${r.tie?"T":""}${r.pos}</span><span class="nm">${esc(r.full_name)}</span><span class="m">${G.fmtMetric(f, r.sc)}</span><span class="t">${r.sc.complete?"F":r.sc.played}</span></div>`).join("") : `<div class="muted">${n ? "No scores yet" : "No players yet — add them in Players"}</div>`}</div>
       <div class="tc-act"><button class="btn btn-primary" data-go="scores">Leaderboard</button><button class="btn btn-ghost" data-go="participants">Players</button><button class="btn btn-ghost" data-go="setup">Setup</button><button class="btn btn-ghost" data-edit="1" title="Edit name, dates, status">Edit</button></div>
     </div>`; };
@@ -733,14 +741,18 @@ function renderDashboard(){
 function openTournament(id){
   const c = id ? cityById(id) : null, d = $("#tnDialog"), today = new Date().toISOString().slice(0,10);
   $("#tnTitle").textContent = c ? `Edit · ${c.name}` : "New tournament"; $("#tnOk").textContent = c ? "Save changes" : "Create tournament";
-  $("#tnName").value = c?.name || ""; $("#tnVenue").value = c?.venue || ""; $("#tnStart").value = c?.start_date || today; $("#tnEnd").value = c?.end_date || today;
+  $("#tnName").value = c?.name || ""; $("#tnVenue").value = c?.venue || ""; $("#tnStart").value = c?.start_date || today; $("#tnEnd").value = c?.end_date || today; $("#tnDays").value = c?.days || 1;
   $("#tnStatus").value = c?.status || "upcoming"; $("#tnMsg").textContent = "";
   $("#tnDelete").style.display = c ? "" : "none";
   $("#tnStatusL").style.display = c ? "" : "none";
   d.dataset.id = id || ""; d.showModal();
 }
 $("#tnCancel").addEventListener("click", () => $("#tnDialog").close());
-$("#tnStart").addEventListener("change", e => { if($("#tnEnd").value < e.target.value) $("#tnEnd").value = e.target.value; });
+const isoLocal = d => `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,"0")}-${String(d.getDate()).padStart(2,"0")}`;
+const plusDays = (d, n) => { const x = new Date(d + "T00:00:00"); x.setDate(x.getDate() + n); return isoLocal(x); };
+const syncEnd = () => { const n = Math.max(1, Math.min(30, +$("#tnDays").value || 1)); if($("#tnStart").value) $("#tnEnd").value = plusDays($("#tnStart").value, n - 1); };
+$("#tnStart").addEventListener("change", syncEnd); $("#tnDays").addEventListener("input", syncEnd);
+$("#tnEnd").addEventListener("change", e => { const a = new Date($("#tnStart").value + "T00:00:00"), b = new Date(e.target.value + "T00:00:00"); const n = Math.round((b - a) / 864e5) + 1; if(n >= 1 && n <= 30) $("#tnDays").value = n; else syncEnd(); });
 $("#tnDelete").addEventListener("click", async () => {
   const id = +$("#tnDialog").dataset.id, c = cityById(id); if(!c) return;
   if(!confirm(`Delete "${c.name}" with its ${playersIn(id).length} players and all their scores? This can't be undone.`)) return;
@@ -752,7 +764,10 @@ $("#tnDelete").addEventListener("click", async () => {
 $("#tnForm").addEventListener("submit", async e => {
   e.preventDefault(); const d = $("#tnDialog"), id = +d.dataset.id || null, btn = $("#tnOk"); btn.disabled = true; $("#tnMsg").textContent = "Saving…";
   try{
-    const base = { name: $("#tnName").value.trim(), venue: $("#tnVenue").value.trim() || null, start_date: $("#tnStart").value, end_date: $("#tnEnd").value < $("#tnStart").value ? $("#tnStart").value : $("#tnEnd").value, status: $("#tnStatus").value };
+    const days = Math.max(1, Math.min(30, +$("#tnDays").value || 1));
+    const base = { name: $("#tnName").value.trim(), venue: $("#tnVenue").value.trim() || null, start_date: $("#tnStart").value, end_date: plusDays($("#tnStart").value, days - 1), days, status: $("#tnStatus").value };
+    if(id && playersIn(id).some(p => (p.play_day || 1) > days)){ const n = playersIn(id).filter(p => (p.play_day || 1) > days).length; if(!confirm(`${n} player(s) are on a day after Day ${days}. Move them to Day ${days}?`)) throw new Error("Cancelled");
+      const ids = playersIn(id).filter(p => (p.play_day || 1) > days).map(p => p.id); const { error:e2 } = await supabaseClient.from("participants").update({ play_day: days }).in("id", ids); if(e2) throw e2; S.players.forEach(p => { if(ids.includes(p.id)) p.play_day = days; }); }
     if(id){
       const { error } = await supabaseClient.from("cities").update(base).eq("id", id); if(error) throw error;
       Object.assign(cityById(id), base); d.close(); toast("Tournament saved"); route(); return;
@@ -823,9 +838,9 @@ function fillParticipants(){
   wirePicker(pk, id => { if(id != null) S.pCity = id; fillParticipants(); }, true);
   const all = S.pCity==="all", rows = filteredPlayers();
   const reg = rows.some(p => p.category || p.tshirt_size || p.payment_status);
-  $("#pHead").innerHTML = `<th>#</th><th>Player</th>${all?"<th>Tournament</th>":""}<th>Team</th><th>Home club</th><th class="r">HCP index</th><th>Mobile</th><th>Email</th>${reg?"<th>Category</th><th>T-shirt</th><th>Payment</th><th>Accom.</th><th>Transfer</th>":""}${!all && S.ev?.get(S.pCity)?.cards.size ? `<th class="r">${G.metricLabel(fmtOf(cityById(S.pCity)))}</th>` : ""}`;
+  $("#pHead").innerHTML = `<th>#</th><th>Player</th>${all?"<th>Tournament</th>":""}<th>Day</th><th>Team</th><th>Home club</th><th class="r">HCP index</th><th>Mobile</th><th>Email</th>${reg?"<th>Category</th><th>T-shirt</th><th>Payment</th><th>Accom.</th><th>Transfer</th>":""}${!all && S.ev?.get(S.pCity)?.cards.size ? `<th class="r">${G.metricLabel(fmtOf(cityById(S.pCity)))}</th>` : ""}`;
   const showNet = !all && !!S.ev?.get(S.pCity)?.cards.size;
-  $("#pBody").innerHTML = rows.map((p,i) => `<tr${hasCard(p) ? ` class="clickable" data-pid="${p.id}" title="View scorecard"` : ""}><td class="muted num">${i+1}</td><td><b>${esc(p.full_name)}</b></td>${all?`<td>${esc(cityById(p.city_id).name)}</td>`:""}<td><input class="teamin" data-tp="${p.id}" value="${esc(p.team||"")}" placeholder="–" maxlength="30" aria-label="Team for ${esc(p.full_name)}"></td><td>${esc(p.home_club)}</td><td class="r num">${p.handicap_index == null ? '<span class="muted">N/A</span>' : Number(p.handicap_index).toFixed(1)}</td><td class="num">${esc(p.mobile)}</td><td><a class="mail" href="mailto:${esc(p.email)}">${esc(p.email)}</a></td>${reg?`<td>${esc(p.category||"")}</td><td>${esc(p.tshirt_size||"")}</td><td>${yn(p.payment_status)}</td><td>${yn(p.accommodation)}</td><td>${yn(p.airport_transfer)}</td>`:""}${showNet?`<td class="r num net">${metricOf(p)}</td>`:""}</tr>`).join("")
+  $("#pBody").innerHTML = rows.map((p,i) => `<tr${hasCard(p) ? ` class="clickable" data-pid="${p.id}" title="View scorecard"` : ""}><td class="muted num">${i+1}</td><td><b>${esc(p.full_name)}</b></td>${all?`<td>${esc(cityById(p.city_id).name)}</td>`:""}<td>${nDays(cityById(p.city_id)) > 1 ? `<select class="dayin" data-dp="${p.id}" aria-label="Day for ${esc(p.full_name)}">${dayOpts(cityById(p.city_id), p.play_day || 1)}</select>` : '<span class="muted">Day 1</span>'}</td><td><input class="teamin" data-tp="${p.id}" value="${esc(p.team||"")}" placeholder="–" maxlength="30" aria-label="Team for ${esc(p.full_name)}"></td><td>${esc(p.home_club)}</td><td class="r num">${p.handicap_index == null ? '<span class="muted">N/A</span>' : Number(p.handicap_index).toFixed(1)}</td><td class="num">${esc(p.mobile)}</td><td><a class="mail" href="mailto:${esc(p.email)}">${esc(p.email)}</a></td>${reg?`<td>${esc(p.category||"")}</td><td>${esc(p.tshirt_size||"")}</td><td>${yn(p.payment_status)}</td><td>${yn(p.accommodation)}</td><td>${yn(p.airport_transfer)}</td>`:""}${showNet?`<td class="r num net">${metricOf(p)}</td>`:""}</tr>`).join("")
     || `<tr><td colspan="8" class="muted" style="padding:28px;text-align:center">${
         S.pQuery.trim() ? `No players match “${esc(S.pQuery)}”.`
         : (!all && regOf(cityById(S.pCity))==="not_open") ? `Registration for ${esc(cityById(S.pCity).name)} (${range(cityById(S.pCity))}) opens closer to the event. Players will appear here as they register.`
@@ -846,12 +861,14 @@ function renderScores(){
   if(S.sCity != null && !cityById(S.sCity)) S.sCity = null;
   if(S.sCity == null){ const live = L.find(c => c.scoring_open); const d = [...L].reverse().find(c => c.status==="completed"); S.sCity = (live || d || L[0]).id; }
   const c = cityById(S.sCity), f = fmtOf(c), holes = courseOf(c), R = c.rounds_count || 1;
-  const rows = leaderboard(c.id), ev = S.ev.get(c.id);
+  if(S.sDay !== "all" && +S.sDay > nDays(c)) S.sDay = "all";
+  const rows = leaderboard(c.id, false, S.sDay), ev = S.ev.get(c.id);
   const hi = f.scoring !== "stroke";
   const v = $("#v-scores");
   v.innerHTML = `
     <div class="h-row"><h2>Leaderboard</h2><span class="sub">Live from players' cards · click a player for the hole-by-hole card</span></div><div class="hr"></div>
     ${pickerHTML("sPk", S.sCity, false)}
+    ${nDays(c) > 1 ? `<div class="seg dayseg" id="sDays"><button type="button" data-d="all" class="${S.sDay==="all"?"on":""}">All days</button>${Array.from({length: nDays(c)}, (_, i) => `<button type="button" data-d="${i+1}" class="${+S.sDay===i+1?"on":""}">Day ${i+1} · ${dayDate(c, i+1)}</button>`).join("")}</div>` : ""}
       <div class="tgroups">
         <div class="tgroup"><span class="tg-l">General</span><button class="btn btn-ghost" id="sRefresh">Refresh</button></div>
         <div class="tgroup check"><span class="tg-l">Paper card checks</span><button class="btn ${OCR.on ? "btn-primary" : "btn-ghost"} rdsw" id="sOcrOn" aria-pressed="${OCR.on}" title="Read paper cards automatically with the card reader on this laptop"><span class="dot"></span>Card reader: ${OCR.on ? "On" : "Off"}</button><button class="btn btn-ghost" id="sOcrSet" title="Card reader settings" aria-label="Card reader settings">⚙</button><button class="btn btn-ghost" id="sCsvCheck">Cross-check CSV</button></div>
@@ -871,13 +888,14 @@ function renderScores(){
         <th>Pos</th><th>Player</th><th>Home club</th><th class="r">Thru</th>${R>1?Array.from({length:R},(_,i)=>`<th class="r">R${i+1}</th>`).join(""):""}<th class="r">Gross</th>
         <th class="r">${f.handicap==="system36"?"Super 36 HCP":f.handicap==="peoria"?"Peoria HCP":"HCP"}</th>${f.scoring==="stroke"&&f.basis==="net"&&f.handicap!=="none"?'<th class="r">Net</th>':""}
         <th class="r">${esc(G.metricLabel(f))}</th>${f.qualifiers?"<th>Cut</th>":""}<th>Paper card</th></tr></thead><tbody>
-      ${rows.map((r,i) => { const q = r.sc.complete && i < f.qualifiers; return `<tr class="clickable ${q?"qual":""} ${i===f.qualifiers-1?"cut":""}" data-pid="${r.id}" title="View hole-by-hole scorecard"><td class="pos num">${r.tie?"T":""}${r.pos}</td><td><b>${esc(r.full_name)}</b></td><td>${esc(r.home_club)}</td>
+      ${rows.map((r,i) => { const q = r.sc.complete && i < f.qualifiers; return `<tr class="clickable ${q?"qual":""} ${i===f.qualifiers-1?"cut":""}" data-pid="${r.id}" title="View hole-by-hole scorecard"><td class="pos num">${r.tie?"T":""}${r.pos}</td><td><b>${esc(r.full_name)}</b>${nDays(c) > 1 && r.play_day ? ` <span class="daytag">Day ${r.play_day}</span>` : ""}</td><td>${esc(r.home_club)}</td>
         <td class="r num">${r.sc.complete?"F":`${r.sc.played}/${r.sc.total}`}</td>${R>1?r.sc.rounds.map(x=>`<td class="r num">${x.played?x.gross:"–"}</td>`).join(""):""}<td class="r num">${r.sc.gross||"–"}</td>
         <td class="r num">${f.handicap==="none"?"0":(r.sc.hcpKnown?r.sc.hcp:`<span class="muted">~${r.sc.hcp}</span>`)}</td>${f.scoring==="stroke"&&f.basis==="net"&&f.handicap!=="none"?`<td class="r num">${r.sc.net ?? "–"}</td>`:""}
         <td class="r num net">${G.fmtMetric(f, r.sc)}</td>${f.qualifiers?`<td>${q?'<span class="pill q">Made cut</span>':""}</td>`:""}${typeof r.id === "string" ? `<td class="muted">${esc(r.home_club)}</td>` : `<td class="ccell">${ccPill(r.id)}<button type="button" class="btn btn-ghost cc-btn" data-cc="${r.id}" title="Photograph or upload this player's paper card and compare it with the entered scores">Check card</button></td>`}</tr>`; }).join("")}
       </tbody></table></div><div class="count">${f.qualifiers?`Top ${f.qualifiers} finished cards (shaded) make the cut. `:""}~ = handicap still being worked out from an unfinished card.</div>`
     : `<div class="empty"><h3>No scores yet for ${esc(c.name)}</h3><p>${regOf(c)==="open" ? `${playersIn(c.id).length} players registered.` : "Registration opens closer to the event."} Scores appear here live as players enter their cards${c.scoring_open?"":" once scoring is opened in Tournament setup"}.</p></div>`}`;
   wirePicker($("#sPk"), async id => { if(id == null){ toast("No tournaments match those filters"); renderScores(); return; } S.sCity = id; if(!S.ev.get(S.sCity) && playersIn(S.sCity).length) await loadEvent(S.sCity); renderScores(); }, false);
+  v.querySelectorAll("#sDays button").forEach(b => b.addEventListener("click", () => { S.sDay = b.dataset.d; renderScores(); }));
   $("#sRefresh").addEventListener("click", async () => { await loadEvent(c.id); await loadChecks(c.id); renderScores(); toast("Scores refreshed"); });
   v.querySelectorAll(".cc-btn").forEach(b => b.addEventListener("click", e => { e.stopPropagation(); openCheck(+b.dataset.cc); }));
   v.querySelectorAll("[data-ccopen]").forEach(b => b.addEventListener("click", e => { e.stopPropagation(); openCheck(+b.dataset.ccopen); }));
@@ -1835,7 +1853,7 @@ async function showQR(){
   const box = $("#cardModal"); box.classList.remove("hidden"); document.body.style.overflow = "hidden";
   box.querySelector(".cm-body").innerHTML = `<div class="qrsheet"><div class="eyebrow">ISL Golf App</div><h2>Scan to open the ISL Golf App</h2>
     <div id="qrImg" class="qrimg">Generating…</div><div class="qurl">${esc(url)}</div>
-    <ol class="qsteps"><li>Scan with your phone camera and sign in with the login from the tournament office.</li>
+    <ol class="qsteps"><li>Scan with your phone camera and sign in with the login from the tournament admin.</li>
       <li><b>iPhone:</b> in Safari tap <b>Share</b> → <b>Add to Home Screen</b>.<br><b>Android:</b> in Chrome tap <b>Install app</b> (or ⋮ → Add to Home screen).</li>
       <li>Open <b>ISL Golf</b> from your home screen: full screen, no browser bar.</li></ol>
     ${local ? `<div class="qwarn">This page is open on <b>${esc(location.host)}</b>${location.protocol!=="https:"?" without HTTPS":""}. Phones can't reach your laptop's localhost, and installing as an app needs HTTPS. Put the site on a host (Netlify, Vercel, GitHub Pages) and open this QR from there.</div>` : ""}
@@ -2446,7 +2464,8 @@ async function saveTeam(pid, team){
   const { error } = await supabaseClient.from("participants").update({ team }).eq("id", pid);
   if(error){ toast(error.message); return; } p.team = team; toast(team ? `${p.full_name} → ${team}` : `${p.full_name} removed from team`);
 }
-document.addEventListener("change", e => { const i = e.target.closest?.(".teamin"); if(i) saveTeam(+i.dataset.tp, i.value); });
+document.addEventListener("change", async e => { const i = e.target.closest?.(".teamin"); if(i) saveTeam(+i.dataset.tp, i.value);
+  const d = e.target.closest?.(".dayin"); if(d){ const p = S.players.find(x => x.id === +d.dataset.dp), v = +d.value; const { error } = await supabaseClient.from("participants").update({ play_day: v }).eq("id", p.id); if(error){ toast(error.message); return; } p.play_day = v; toast(`${p.full_name} → Day ${v}`); } });
 async function makeTeams(){
   if(S.pCity === "all"){ toast("Pick one tournament first"); return; }
   const c = cityById(S.pCity), f = fmtOf(c), size = f.team_format !== "none" ? f.team_size : 2;
@@ -2464,6 +2483,8 @@ function openPlayer(pid){
   const d = $("#plDialog"), L = legs(); if(!L.length){ toast("Create a tournament first"); return; }
   $("#plTn").innerHTML = L.map(c => `<option value="${c.id}">${esc(c.name)} · ${range(c)}</option>`).join("");
   $("#plTn").value = String(S.pCity !== "all" && S.pCity ? S.pCity : (L.find(c => c.status !== "completed") || L[0]).id);
+  const fillDays = () => { $("#plDay").innerHTML = dayOpts(cityById(+$("#plTn").value), 1); $("#plDay").closest("label").style.display = nDays(cityById(+$("#plTn").value)) > 1 ? "" : "none"; };
+  fillDays(); $("#plTn").onchange = fillDays;
   ["plName","plEmail","plMobile","plClub","plHcp","plPw","plTeam"].forEach(k => $("#"+k).value = ""); $("#plGender").value = ""; $("#plMsg").textContent = "";
   $("#plPw").value = "Golf@" + String(Math.floor(1000 + Math.random()*9000));
   d.showModal(); $("#plName").focus();
@@ -2477,7 +2498,7 @@ $("#plForm").addEventListener("submit", async e => {
     const hcp = $("#plHcp").value === "" ? null : +$("#plHcp").value;
     const row = { city_id: cid, full_name: $("#plName").value.trim(), email, mobile: $("#plMobile").value.trim() || null, home_club: $("#plClub").value.trim() || null,
       handicap_index: hcp, playing_handicap: hcp == null ? null : Math.max(0, Math.min(54, Math.round(hcp * 125 / 113))), gender: $("#plGender").value || null,
-      team: $("#plTeam").value.trim() || null, hcp_mode: cityById(cid).handicap_method === "super36" ? "super36" : "set", registered_at: new Date().toISOString() };
+      team: $("#plTeam").value.trim() || null, play_day: +$("#plDay").value || 1, hcp_mode: cityById(cid).handicap_method === "super36" ? "super36" : "set", registered_at: new Date().toISOString() };
     const { data:p, error } = await supabaseClient.from("participants").insert(row).select().single(); if(error) throw error;
     S.players.push(p);
     const pw = $("#plPw").value.trim();

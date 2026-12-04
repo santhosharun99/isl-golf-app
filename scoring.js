@@ -386,7 +386,7 @@ export function explain(fmt, holesN, rounds) {
   if (fmt.scoring === "parbogey") parts.push(`<b>Par / Bogey</b>: beat ${net ? "net " : ""}par on a hole to win it (+1), match it to halve (0), lose it (−1). Best total wins.`);
   if (fmt.handicap === "system36") { const t = fmt.s36, base = Math.round((fmt.s36_base ?? 36) * holesN / 18);
     parts.push(`<b>Super 36</b>: your handicap is worked out from today's card. Points per hole: albatross ${t.albatross}, eagle ${t.eagle}, birdie ${t.birdie}, par ${t.par}, bogey ${t.bogey}, double or worse ${t.double}. Handicap = ${base} − your points (never below 0).`); }
-  if (fmt.handicap === "admin" && net) parts.push(`Your <b>handicap</b> comes from the tournament office: either an approved number, or the result of your <b>Super 36 handicap round</b>${fmt.allowance !== 100 ? ` (${fmt.allowance}% allowance applied)` : ""}. Strokes are given on the holes with the lowest index first.`);
+  if (fmt.handicap === "admin" && net) parts.push(`Your <b>handicap</b> comes from the tournament admin: either an approved number, or the result of your <b>Super 36 handicap round</b>${fmt.allowance !== 100 ? ` (${fmt.allowance}% allowance applied)` : ""}. Strokes are given on the holes with the lowest index first.`);
   if (fmt.handicap === "admin") { const t = fmt.s36, base = Math.round((fmt.s36_base ?? 36) * holesN / 18);
     parts.push(`<b>Super 36 handicap round</b> points: albatross ${t.albatross}, eagle ${t.eagle}, birdie ${t.birdie}, par ${t.par}, bogey ${t.bogey}, double or worse ${t.double}. Handicap = ${base} − points.`); }
   if (fmt.handicap === "peoria") parts.push(`<b>Peoria</b>: your handicap comes from your score on ${fmt.peoria_holes.length || "secret"} hidden holes, revealed when play finishes.`);
