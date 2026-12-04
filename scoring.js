@@ -41,7 +41,45 @@ export const FORMAT_DEFAULT = {
   team_format: "none",          // none | bestball | chachacha | worstball | sum | average | onegrossonenet | twogrossonenet | twonetonegross | lone | liv | shamble | scramble | ambrose | foursomes | greensomes | chapman
   team_size: 2,                 // players per team
   team_count: 1,                // best N balls per hole (best ball) / best N rounds (LIV)
+  hcp_round: "s36",             // handicap round method: s36 | stableford36 | peoria | callaway
 };
+export const HR_LABEL = { s36: "Super 36", stableford36: "Stableford 36", peoria: "Peoria / Double Peoria", callaway: "Callaway" };
+export const HR_HELP = {
+  s36: "Points per hole vs par (standard: par or better 2, bogey 1, double+ 0). Handicap = 36 − points.",
+  stableford36: "Gross Stableford points (eagle 4, birdie 3, par 2, bogey 1). Handicap = 36 − points; strong rounds can earn a lower handicap than Super 36.",
+  peoria: "Over-par strokes on hidden holes (each capped at double bogey), scaled to the round, × 80%. Pick 6 holes for Peoria or 12 for Double Peoria; players don't see which.",
+  callaway: "Gross score sets how many worst holes are deducted (holes 17 and 18 never count, each hole capped at double par), plus the −2…+2 adjustment from the Callaway table.",
+};
+/** Handicap from a handicap-round card. card: Map(hole -> strokes). Returns { hcp (null until complete), est, played, n } */
+export function roundHandicap(fmt, holes, card) {
+  const m = fmt.hcp_round || "s36", n = holes.length, rows = holes.map(h => ({ h, s: card.get(h.hole) })), pl = rows.filter(x => x.s), played = pl.length;
+  let est = null;
+  if (m === "s36" || m === "stableford36") {
+    const t = m === "s36" ? fmt.s36 : { albatross: 5, eagle: 4, birdie: 3, par: 2, bogey: 1, double: 0 };
+    const pts = pl.reduce((a, x) => a + s36Points(x.s, x.h.par, t), 0), full = Math.round((fmt.s36_base ?? 36) * n / 18);
+    est = played ? Math.max(0, Math.round((full * played / n - pts) * n / played)) : null;
+    if (played === n) est = Math.max(0, full - pts);
+  } else if (m === "peoria") {
+    const ph = rows.filter(x => (fmt.peoria_holes || []).includes(x.h.hole)), got = ph.filter(x => x.s);
+    const over = got.reduce((a, x) => a + Math.min(Math.max(x.s - x.h.par, 0), 2), 0);
+    est = ph.length && got.length ? Math.max(0, Math.round(over * (n / ph.length) * (ph.length / got.length) * 0.8)) : null;
+    if (ph.length && got.length === ph.length && played === n) est = Math.max(0, Math.round(over * n / ph.length * 0.8));
+  } else if (m === "callaway") {
+    if (played) {
+      const scale = 18 / n, par = holes.reduce((a, h) => a + h.par, 0);
+      const capped = pl.map(x => ({ hole: x.h.hole, v: Math.min(x.s, 2 * x.h.par) }));
+      const gross = Math.round(capped.reduce((a, x) => a + x.v, 0) * (n / played) * scale) - Math.round((par * scale) - 72);
+      const band = Math.max(0, Math.ceil((gross - 75) / 5));                       // 73-75: ½, 76-80: 1, 81-85: 1½ ...
+      const halves = gross <= 72 ? 0 : gross <= 75 ? 1 : 1 + band;
+      const adj = gross <= 72 ? 0 : gross <= 75 ? (gross - 74) : ((gross - 76) % 5) - 2;
+      const worst = capped.filter(x => x.hole < (n === 18 ? 17 : n + 1)).map(x => x.v).sort((a, b) => b - a);
+      let ded = 0; for (let i = 0; i < Math.floor(halves / 2); i++) ded += worst[i] || 0;
+      if (halves % 2) ded += Math.ceil((worst[Math.floor(halves / 2)] || 0) / 2);
+      est = Math.max(0, Math.round((ded + adj) / scale));
+    }
+  }
+  return { hcp: played === n ? est : null, est, played, n };
+}
 export const ONE_BALL = new Set(["scramble", "ambrose", "foursomes", "greensomes", "chapman"]);
 /** WHS-recommended handicap allowances (Rules of Handicapping, Appendix C) and team handicap shares */
 export function recommendedAllowance(f) {
@@ -74,7 +112,7 @@ export const LABELS = {
   team: { none: "Individual", bestball: "Best ball / Four-ball (better ball)", chachacha: "Cha Cha Cha (1-2-3 best balls)", worstball: "Worst ball", sum: "Team sum (all scores count)", average: "Team average",
     onegrossonenet: "One gross + one net", twogrossonenet: "Two gross + one net", twonetonegross: "Two net + one gross", lone: "Lone Ranger (rotating money ball)", liv: "LIV (best rounds count)", shamble: "Shamble (best drive, then own ball)",
     scramble: "Scramble (Texas / captain's choice)", ambrose: "Ambrose (handicap scramble)", foursomes: "Alternate shot (foursomes)", greensomes: "Greensomes", chapman: "Chapman (Pinehurst)" },
-  handicap: { admin: "Player handicaps (set number or Super 36 round)", system36: "Super 36 from the game card (legacy)", peoria: "Peoria", none: "Scratch (no handicap)" },
+  handicap: { admin: "Player handicaps (set number or handicap round)", system36: "Super 36 from the game card (legacy)", peoria: "Peoria", none: "Scratch (no handicap)" },
   max_score: { none: "No cap", ndb: "Net double bogey", parplus: "Par + N" },
   tiebreak: { countback: "Countback (last 9, 6, 3, 1)", lowhcp: "Lower handicap wins", share: "Ties shared" },
 };

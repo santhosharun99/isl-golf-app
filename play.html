@@ -272,13 +272,13 @@ const eff = () => P.hcp_mode === "super36" ? P.s36_handicap : P.playing_handicap
 const Pg = () => ({ ...P, playing_handicap: THCP != null ? THCP : eff() });
 const mine = () => G.scorePlayer(F, course(), city.rounds_count, card, Pg());
 const isHcpPhase = () => (city.phase || "handicap") === "handicap";
-const s36F = () => G.normaliseFormat({ ...F, handicap: "system36", scoring: "stroke", basis: "gross", allowance: 100, hcp_max: 99, max_score: "none" });
+const s36F = () => G.normaliseFormat({ ...F, s36: F.hcp_round === "stableford36" ? { albatross: 5, eagle: 4, birdie: 3, par: 2, bogey: 1, double: 0 } : F.s36, handicap: "system36", scoring: "stroke", basis: "gross", allowance: 100, hcp_max: 99, max_score: "none" });
 
 /* ---------- scorecard ---------- */
 function cls(s, par){ if(!s) return ""; const d = s - par; return d <= -2 ? "eagle" : d === -1 ? "birdie" : d === 0 ? "" : d === 1 ? "bogey" : "dbl"; }
 function hcpCard(sc){
   const rd = sc.rounds[R-1], n = holes.length;
-  if(F.handicap === "admin") return { v: eff() == null ? "–" : rd.hcp, title: "Your handicap for this game", sub: `${P.hcp_mode === "super36" ? `From your Super 36 handicap round (${P.s36_handicap ?? "pending"})` : "Approved by the tournament office"}${F.allowance!==100?` · ${F.allowance}% allowance applied`:""}${city.rounds_count>1?` · per round`:""}.`, lock: "🔒 Locked" };
+  if(F.handicap === "admin") return { v: eff() == null ? "–" : rd.hcp, title: "Your handicap for this game", sub: `${P.hcp_mode === "super36" ? `From your ${G.HR_LABEL[F.hcp_round || "s36"]} handicap round (${P.s36_handicap ?? "pending"})` : "Approved by the tournament office"}${F.allowance!==100?` · ${F.allowance}% allowance applied`:""}${city.rounds_count>1?` · per round`:""}.`, lock: "🔒 Locked" };
   if(F.handicap === "system36"){ const base = Math.round((F.s36_base ?? 36) * n / 18), t = F.s36;
     return { v: rd.played ? (rd.hcpKnown ? rd.hcp : "~" + rd.hcp) : base, title: rd.hcpKnown ? "Your Super 36 handicap" : "Super 36 handicap (so far)", sub: `Starts at ${base}. Points: birdie ${t.birdie}, par ${t.par}, bogey ${t.bogey}, double+ ${t.double}${t.eagle!==t.birdie?`, eagle ${t.eagle}`:""}. Handicap = ${base} − points. ${rd.hcpKnown ? "Final for this round." : "Estimate until the round is complete."}`, lock: "Auto" }; }
   if(F.handicap === "peoria") return { v: rd.hcpKnown ? rd.hcp : "?", title: "Peoria handicap", sub: "Worked out from hidden holes when the round is complete.", lock: "Hidden holes" };
@@ -295,8 +295,8 @@ function renderScorecard(){
   if(!TEE || !tees.some(t => t.key === TEE)){ try{ TEE = localStorage.getItem("igc.tee." + city.id); }catch(e){} if(!tees.some(t => t.key === TEE)) TEE = tees[0].key; }
   const yd = (h, k) => { const y = h.yards && Object.keys(h.yards).length ? h.yards : {black:h.black_yards, blue:h.blue_yards}; return y[k]; };
   const tcls = t => `tc ${t.key === TEE ? "sel" : ""}`;
-  const showPts = HC || FN.scoring !== "stroke";
-  const ptsHead = HC ? "S36 pts" : FN.scoring === "stroke" ? "Pts" : FN.scoring === "parbogey" ? "+/−" : "Pts";
+  const showPts = HC ? ["s36","stableford36"].includes(F.hcp_round || "s36") : FN.scoring !== "stroke";
+  const ptsHead = HC ? "Pts" : FN.scoring === "stroke" ? "Pts" : FN.scoring === "parbogey" ? "+/−" : "Pts";
   const ptsOf = x => !x.strokes ? "" : HC ? x.s36 : x.metric;
   const nine = (from, to, label) => {
     const hs = holes.filter(h => h.hole >= from && h.hole <= to);
@@ -313,9 +313,9 @@ function renderScorecard(){
   const roundTabs = !HC && city.rounds_count > 1 ? `<div class="rtabs">${sc.rounds.map(x => `<button type="button" data-r="${x.round}" class="${x.round===R?"on":""}">Round ${x.round}${x.played===holes.length?" ✓":x.played?` · ${x.played}/${holes.length}`:""}</button>`).join("")}</div>` : "";
   $("#v-scorecard").innerHTML = `
     ${HC ? `<div class="phasebar"><span class="step on">1 · Handicap round</span><span class="step">2 · Full game</span></div>
-    <div class="banner ${open?"open":"closed"}">${open ? '<span class="dot"></span> <span><b>Super 36 handicap round.</b> This card sets your handicap for the full game. Each hole saves instantly.</span>' : "Handicap entry is closed. Your card is read-only."}</div>`
+    <div class="banner ${open?"open":"closed"}">${open ? '<span class="dot"></span> <span><b>${G.HR_LABEL[F.hcp_round || "s36"]} handicap round.</b> This card sets your handicap for the full game. Each hole saves instantly.</span>' : "Handicap entry is closed. Your card is read-only."}</div>`
     : `<div class="banner ${open?"open":"closed"}">${open ? '<span class="dot"></span> Full game is open. Tap − / + or type your strokes; each hole saves instantly.' : "Scoring is closed for this event. Your card is read-only."}</div>`}
-    <details class="how"><summary>How ${HC ? "your Super 36 handicap is worked out" : "this event is scored"} · <b>${HC ? "Super 36" : esc(G.LABELS.scoring[FN.scoring])}</b></summary>${(HC ? G.explain(F, holes.length, 1).filter(t => t.includes("Super 36")) : G.explain(FN, holes.length, city.rounds_count)).map(t => `<p>${t}</p>`).join("")}</details>
+    <details class="how"><summary>How ${HC ? "your handicap is worked out" : "this event is scored"} · <b>${HC ? G.HR_LABEL[F.hcp_round || "s36"] : esc(G.LABELS.scoring[FN.scoring])}</b></summary>${(HC ? [G.HR_HELP[F.hcp_round || "s36"]] : G.explain(FN, holes.length, city.rounds_count)).map(t => `<p>${t}</p>`).join("")}</details>
     <div class="hcp"><div class="v num">${hc.v}</div><p><b>${hc.title}</b><small>${hc.sub}</small></p><span class="lock">${hc.lock}</span></div>
     ${roundTabs}
     <div class="stats" id="stats"></div>
@@ -339,9 +339,10 @@ function renderScorecard(){
   });
 }
 function s36Box(rd){
-  const base = Math.round((F.s36_base ?? 36) * holes.length / 18), t = F.s36;
-  return { v: rd.played ? (rd.hcpKnown ? rd.hcp : "~" + rd.hcp) : base, title: rd.hcpKnown ? "Your Super 36 handicap" : "Super 36 handicap (so far)",
-    sub: `Starts at ${base}. Points: birdie ${t.birdie}, par ${t.par}, bogey ${t.bogey}, double+ ${t.double}${t.eagle!==t.birdie?`, eagle ${t.eagle}`:""}. ${rd.hcpKnown ? "Complete. This is your handicap for the full game." : "Final once all holes are in."}`, lock: rd.hcpKnown ? "🔒 Locked" : "Auto" };
+  const M = F.hcp_round || "s36", nm = G.HR_LABEL[M], r = G.roundHandicap(F, course(), new Map([...hcard].map(([k, v]) => [+k.split("-")[1], v])));
+  const done = r.hcp != null, hide = M === "peoria";
+  return { v: done ? r.hcp : (r.est != null && !hide ? "~" + r.est : "?"), title: done ? `Your ${nm} handicap` : `${nm} handicap${hide ? "" : " (so far)"}`,
+    sub: `${G.HR_HELP[M]} ${done ? "Complete. This is your handicap for the full game." : "Final once all holes are in."}`, lock: done ? "🔒 Locked" : "Auto" };
 }
 function renderSetHandicap(){
   const h = P.playing_handicap;
@@ -358,7 +359,7 @@ function renderStats(sc, FN = F, HC = false){
   $("#stats").innerHTML = `<div class="stat"><b class="num">${rd.played}/${n}</b><span>${multi ? `Round ${R} holes` : "Holes played"}</span></div>
     <div class="stat"><b class="num">${rd.played ? rd.gross : "–"}</b><span>${multi ? `Round ${R} gross` : "Gross"}</span></div>
     <div class="stat"><b class="num">${rd.played ? tp(rd.toPar) : "–"}</b><span>${multi ? `Round ${R} to par` : "To par"}</span></div>
-    ${HC ? `<div class="stat hl"><b class="num">${rd.holes.reduce((t,x)=>t+(x.strokes?x.s36:0),0)}</b><span>Super 36 points</span></div>` : `<div class="stat hl"><b class="num">${G.fmtMetric(FN, sc)}</b><span>${esc(G.metricLabel(FN))}${multi ? " · all rounds" : ""}</span></div>`}`;
+    ${HC ? `<div class="stat hl"><b class="num">${rd.holes.reduce((t,x)=>t+(x.strokes?x.s36:0),0)}</b><span>${G.HR_LABEL[F.hcp_round || "s36"]}${["s36","stableford36"].includes(F.hcp_round || "s36") ? " points" : ""}</span></div>` : `<div class="stat hl"><b class="num">${G.fmtMetric(FN, sc)}</b><span>${esc(G.metricLabel(FN))}${multi ? " · all rounds" : ""}</span></div>`}`;
 }
 const pending = new Map();
 /* ---------- offline queue: holes saved on the phone, sent when signal returns ---------- */

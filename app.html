@@ -1438,7 +1438,7 @@ function renderSetup(){
         <div class="panel startp" id="startPanel"></div>
         <div class="panel phase ${F.handicap==="system36"||players.some(p=>p.hcp_mode==="super36")?"":"hidden"}"><h3>Tournament phase</h3><p class="hint">Run the handicap round first. The full-game scorecard opens for everyone only when you switch to Full game.</p>
           <div class="phases" id="phSeg">
-            <button type="button" data-p="handicap" class="${(c.phase||"handicap")==="handicap"?"on":""}"><b>1 · Handicap round</b><span>Super 36 players play their handicap card. Full game locked.</span></button>
+            <button type="button" data-p="handicap" class="${(c.phase||"handicap")==="handicap"?"on":""}"><b>1 · Handicap round</b><span>Players set to "Handicap round" play their handicap card. Full game locked.</span></button>
             <button type="button" data-p="game" class="${c.phase==="game"?"on":""}"><b>2 · Full game</b><span>Scorecard open to all, with their handicap shown.</span></button>
           </div>
           <div id="phStatus" class="phstatus"></div>
@@ -1465,6 +1465,7 @@ function renderSetup(){
             <label>Gross or net<div class="seg" id="fBasis">${["net","gross"].map(k => `<button type="button" data-v="${k}" class="${on("basis", F.basis===k)}">${k==="net"?"Net (handicap applied)":"Gross (scratch)"}</button>`).join("")}</div></label>
             <label>Handicap source<select id="fHcp">${CH.has("handicap")?"":'<option value="" selected disabled>Select…</option>'}${Object.entries(G.LABELS.handicap).filter(([k]) => k==="admin" || k==="none" || k===F.handicap).map(([k,l]) => `<option value="${k}" ${CH.has("handicap")&&F.handicap===k?"selected":""}>${l}</option>`).join("")}</select></label>
             <div id="fHcpHelp" class="hint" style="margin:-6px 0 0"></div>
+            <label id="fHrL">Handicap round method <span class="muted" style="font-weight:400">(for players set to "Handicap round")</span><select id="fHr">${Object.entries(G.HR_LABEL).map(([k,l]) => `<option value="${k}" ${(F.hcp_round||"s36")===k?"selected":""}>${l}</option>`).join("")}</select><span class="hint" id="fHrHelp" style="margin:2px 0 0"></span></label>
             <div id="fS36" class="hidden"><label>Super 36 handicap-round points <span class="muted">(per hole vs par, gross)</span></label><div class="ptable" id="fS36Tbl"></div>
               <div class="two" style="margin-top:8px"><label>Start value (18 holes)<input type="number" id="fS36Base" min="1" max="72" value="${F.s36_base}"></label><button type="button" class="btn btn-ghost" id="fS36Reset" style="align-self:end">Reset to standard 2/1/0</button></div></div>
             <div id="fPeoria" class="hidden"><label>Peoria hidden holes <span class="muted">(players don't see which)</span></label><div class="holepick" id="fPeoriaHoles"></div></div>
@@ -1488,7 +1489,7 @@ function renderSetup(){
       </div>
     </div>
     <div class="hpwide">        <div class="panel"><h3>Player handicaps</h3><p class="hint">${players.length} registered. For each player choose <b>Set number</b> (enter the approved handicap) or <b>Super 36</b> (they play a handicap round and the result appears here). Players see their handicap but can't change it.</p>
-          ${players.length ? `<div class="bulk"><span>All players:</span><button type="button" class="btn btn-ghost" data-all="set">Set number</button><button type="button" class="btn btn-ghost" data-all="super36">Super 36</button></div>
+          ${players.length ? `<div class="bulk"><span>All players:</span><button type="button" class="btn btn-ghost" data-all="set">Set number</button><button type="button" class="btn btn-ghost" data-all="super36">Handicap round</button></div>
           <div style="max-height:620px;overflow:auto"><table class="hp"><thead><tr><th>Player</th><th>Index</th><th>Method</th><th>Handicap</th></tr></thead><tbody id="hpBody"></tbody></table></div>` : `<p class="muted">No players registered for this event yet.</p>`}
         </div>
     </div>`;
@@ -1579,7 +1580,7 @@ function renderSetup(){
   wirePicker($("#suPk"), id => { if(id == null){ toast("No tournaments match those filters"); renderSetup(); return; } S.setupCity = id; renderSetup(); }, false);
 
   // ---- competition format wiring
-  const HCP_HELP = { admin: "Each player's handicap comes from the list below: an approved number, or the result of their Super 36 handicap round.", system36: "Super 36: handicap = start value − points earned on the day's card. Set the points table below (standard: par or better 2, bogey 1, double+ 0). No pre-set handicaps needed.", peoria: "Pick hidden holes. Handicap = over-par on those holes (each capped at double bogey), scaled to the round.", none: "Everyone plays off scratch." };
+  const HCP_HELP = { admin: "Each player's handicap comes from the list below: an approved number, or the result of their handicap round (method below).", system36: "Super 36: handicap = start value − points earned on the day's card. Set the points table below (standard: par or better 2, bogey 1, double+ 0). No pre-set handicaps needed.", peoria: "Pick hidden holes. Handicap = over-par on those holes (each capped at double bogey), scaled to the round.", none: "Everyone plays off scratch." };
   function syncFormat(){
     v.querySelectorAll("#fScoring button").forEach(b => b.classList.toggle("on", CH.has("scoring") && b.dataset.v === F.scoring));
     v.querySelectorAll("#fBasis button").forEach(b => b.classList.toggle("on", CH.has("basis") && b.dataset.v === F.basis));
@@ -1594,8 +1595,10 @@ function renderSetup(){
       : `WHS recommended handicap allowance for this format: <b>${rec}%</b> ${F.allowance !== rec ? `<button type="button" class="btn btn-ghost" id="fUseRec" style="padding:3px 10px;font-size:12px">Use ${rec}%</button>` : "✓"}`;
     $("#fUseRec")?.addEventListener("click", () => { F.allowance = rec; $("#fAllow").value = rec; syncFormat(); });
     $("#fHcpHelp").textContent = CH.has("handicap") ? HCP_HELP[F.handicap] : "Choose where each player's handicap comes from.";
-    $("#fPeoria").classList.toggle("hidden", F.handicap !== "peoria");
-    $("#fS36").classList.toggle("hidden", !(F.handicap === "system36" || F.handicap === "admin"));
+    const HR = F.hcp_round || "s36";
+    $("#fHrL").style.display = F.handicap === "admin" ? "" : "none"; $("#fHrHelp").textContent = G.HR_HELP[HR];
+    $("#fPeoria").classList.toggle("hidden", !(F.handicap === "peoria" || (F.handicap === "admin" && HR === "peoria")));
+    $("#fS36").classList.toggle("hidden", !(F.handicap === "system36" || (F.handicap === "admin" && HR === "s36")));
     $("#fS36Tbl").innerHTML = ["albatross","eagle","birdie","par","bogey","double"].map(k => `<label>${k==="double"?"Double+":k[0].toUpperCase()+k.slice(1)}<input type="number" data-k="${k}" value="${F.s36[k]}" min="-10" max="20"></label>`).join("");
     $("#fS36Tbl").querySelectorAll("input").forEach(i => i.addEventListener("input", () => { F.s36[i.dataset.k] = +i.value; preview(); }));
     $("#fMaxNWrap").style.visibility = F.max_score === "parplus" ? "visible" : "hidden";
@@ -1614,6 +1617,7 @@ function renderSetup(){
   function preview(){ $("#fPreview").innerHTML = `<div class="tag">What players will read</div>` + G.explain(F, draft.holes, draft.rounds).map(t => `<p>${t}</p>`).join(""); }
   v.querySelectorAll("#fScoring button").forEach(b => b.addEventListener("click", () => { CH.add("scoring"); F.scoring = b.dataset.v; syncFormat(); }));
   v.querySelectorAll("#fBasis button").forEach(b => b.addEventListener("click", () => { CH.add("basis"); F.basis = b.dataset.v; syncFormat(); }));
+  $("#fHr").addEventListener("change", e => { F.hcp_round = e.target.value; syncFormat(); });
   $("#fTeam").addEventListener("change", e => { CH.add("team"); F.team_format = e.target.value; if(G.ONE_BALL.has(F.team_format)){ F.team_size = F.team_format === "foursomes" || F.team_format === "greensomes" || F.team_format === "chapman" ? 2 : Math.max(2, F.team_size); $("#fTeamSize").value = F.team_size; F.allowance = 100; } else if(CH.has("scoring")){ F.allowance = G.recommendedAllowance(F); } $("#fAllow").value = F.allowance; syncFormat(); });
   $("#fTeamSize").addEventListener("input", e => { F.team_size = Math.max(2, +e.target.value || 2); syncFormat(); });
   $("#fTeamCount").addEventListener("input", e => { F.team_count = Math.max(1, +e.target.value || 1); preview(); });
@@ -1722,13 +1726,13 @@ function renderSetup(){
   // ---- handicap list: Set number / Super 36
   const hcpCards = new Map();   // pid -> Map(hole -> strokes) for Super 36 rounds
   const s36Course = () => courseOf(c).map(h => ({ hole: h.hole, par: h.par, stroke_index: h.stroke_index }));
-  const s36Fmt = () => ({ ...G.normaliseFormat({ ...F, handicap: "system36", scoring: "stroke", basis: "gross", allowance: 100, hcp_max: 99 }) });
+  const s36Fmt = () => ({ ...G.normaliseFormat({ ...F, s36: F.hcp_round === "stableford36" ? { albatross: 5, eagle: 4, birdie: 3, par: 2, bogey: 1, double: 0 } : F.s36, handicap: "system36", scoring: "stroke", basis: "gross", allowance: 100, hcp_max: 99 }) });
   function s36Status(p){
     const m = hcpCards.get(p.id) || new Map(), n = s36Course().length;
     if(!m.size) return { n: 0, of: n, text: "Not started" };
     const card = new Map([...m].map(([h, st]) => [`1-${h}`, st]));
-    const sc = G.scorePlayer(s36Fmt(), s36Course(), 1, card, {});
-    return { n: m.size, of: n, hcp: sc.rounds[0].hcp, done: m.size >= n };
+    const r = G.roundHandicap(F, s36Course(), m);
+    return { n: m.size, of: n, hcp: r.hcp ?? (F.hcp_round === "peoria" ? "?" : r.est), done: m.size >= n };
   }
   function drawHcp(){
     const body = $("#hpBody"); if(!body) return;
@@ -1739,7 +1743,7 @@ function renderSetup(){
                    : st.n ? `<span class="muted">${st.n}/${st.of} holes · ~${st.hcp}</span> <button type="button" class="lnk" data-view="${p.id}">View</button>` : `<span class="muted">Not started</span>`)
         : `<input type="number" min="0" max="54" value="${p.playing_handicap ?? ""}" aria-label="Approved handicap for ${esc(p.full_name)}"> <span class="ok"></span>`;
       return `<tr data-p="${p.id}"><td><b>${esc(p.full_name)}</b><br><span class="muted" style="font-size:11.5px">${esc(p.home_club)}</span></td><td class="num"><input class="hidx" type="number" step="0.1" min="-10" max="54" placeholder="N/A" value="${p.handicap_index ?? ""}" aria-label="Handicap index for ${esc(p.full_name)}" style="width:68px"> <span class="okx"></span></td>
-        <td><div class="mtog"><button type="button" data-m="set" class="${p.hcp_mode!=="super36"?"on":""}">Set number</button><button type="button" data-m="super36" class="${p.hcp_mode==="super36"?"on":""}">Super 36</button></div></td><td>${val}</td></tr>`;
+        <td><div class="mtog"><button type="button" data-m="set" class="${p.hcp_mode!=="super36"?"on":""}">Set number</button><button type="button" data-m="super36" class="${p.hcp_mode==="super36"?"on":""}">Handicap round</button></div></td><td>${val}</td></tr>`;
     }).join("");
     body.querySelectorAll("tr[data-p]").forEach(tr => {
       const pid = +tr.dataset.p, p = players.find(x => x.id === pid);
@@ -1780,7 +1784,7 @@ function renderSetup(){
     const el = $("#phStatus"); if(!el) return;
     const miss = missing(), s36 = players.filter(p => p.hcp_mode === "super36");
     const s36done = s36.filter(p => p.s36_handicap != null).length;
-    el.innerHTML = !players.length ? "" : `<div><b>${players.length - miss.length}/${players.length}</b> players have a handicap${s36.length ? ` · Super 36 rounds complete: ${s36done}/${s36.length}` : ""}.</div>`
+    el.innerHTML = !players.length ? "" : `<div><b>${players.length - miss.length}/${players.length}</b> players have a handicap${s36.length ? ` · Handicap rounds complete: ${s36done}/${s36.length}` : ""}.</div>`
       + (miss.length ? `<div class="miss">Waiting for: ${miss.slice(0,8).map(p => esc(p.full_name)).join(", ")}${miss.length>8?` and ${miss.length-8} more`:""}</div>` : `<div class="ready">✓ Everyone has a handicap. Ready for the full game.</div>`);
   }
   v.querySelectorAll("#phSeg button").forEach(b => b.addEventListener("click", async () => {
@@ -1805,7 +1809,7 @@ function renderSetup(){
       <tr class="score"><td>Score</td>${hs.map(h => `<td>${h.strokes ? mark(h.strokes, h.par) : '<span class="muted">–</span>'}</td>`).join("")}<td class="tot">${hs.reduce((n,h)=>n+(h.strokes||0),0)||"–"}</td></tr>
       <tr class="si"><td>S36 pts</td>${hs.map(h => `<td>${h.strokes ? h.s36 : ""}</td>`).join("")}<td class="tot">${hs.reduce((n,h)=>n+(h.strokes?h.s36:0),0)}</td></tr></tbody></table></div>`;
     const H = rd.holes;
-    box.querySelector(".cm-body").innerHTML = `<div class="cm-head"><div><div class="eyebrow">${esc(c.name)} · Super 36 handicap round</div><h2>${esc(p.full_name)}</h2><div class="muted">${esc(p.home_club)} · index ${p.handicap_index == null ? "N/A" : Number(p.handicap_index).toFixed(1)}</div></div></div>
+    box.querySelector(".cm-body").innerHTML = `<div class="cm-head"><div><div class="eyebrow">${esc(c.name)} · ${G.HR_LABEL[F.hcp_round || "s36"]} handicap round</div><h2>${esc(p.full_name)}</h2><div class="muted">${esc(p.home_club)} · index ${p.handicap_index == null ? "N/A" : Number(p.handicap_index).toFixed(1)}</div></div></div>
       <div class="cm-stats"><div><b class="num">${rd.played}/${H.length}</b><span>Holes entered</span></div><div><b class="num">${rd.gross||"–"}</b><span>Gross</span></div><div><b class="num">${H.reduce((n,h)=>n+(h.strokes?h.s36:0),0)}</b><span>Super 36 points</span></div><div class="hl"><b class="num">${rd.hcpKnown ? rd.hcp : "~" + rd.hcp}</b><span>${rd.hcpKnown ? "Super 36 handicap" : "Handicap so far"}</span></div></div>
       ${H.length > 9 ? tbl("Out", H.slice(0,9)) + tbl("In", H.slice(9)) : tbl("Total", H)}
       <div class="cm-foot"><div class="calc">${G.explain(F, H.length, 1).filter(t => t.includes("Super 36")).join(" ")}</div></div>`;
