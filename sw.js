@@ -1,9 +1,9 @@
 /* ISL Golf App service worker: installable, opens on weak signal.
  * Pages and scripts: network first (so updates arrive), cached copy when offline.
  * Supabase data/API calls are never cached. Video frames: cache first. */
-const VERSION = "islgolf-v9";
+const VERSION = "islgolf-v10";
 const SHELL = ["./login.html", "./play.html", "./app.html", "./theme.css", "./slide.js", "./bg.jpg", "./scoring.js", "./regimport.js", "./pwa.js",
-  "./manifest.webmanifest", "./icons/icon-192.png", "./icons/icon-512.png", "./icons/apple-touch-icon.png", "./icons/islworld.png"];
+  "./manifest.webmanifest", "./icons/icon-192.png", "./icons/icon-512.png", "./icons/apple-touch-icon.png", "./icons/islgolf-logo.png"];
 
 self.addEventListener("install", e => {
   e.waitUntil(caches.open(VERSION).then(c => c.addAll(SHELL)).then(() => self.skipWaiting()));

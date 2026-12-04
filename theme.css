@@ -75,3 +75,7 @@ nav.tabs.slider a{padding:8px 16px!important}
 ::selection{background:var(--sunset-2);color:var(--navy)}
 @media (prefers-reduced-motion:reduce){.slider>.seg-ind,.btn{transition:none!important}}
 .roles.slider{display:flex!important;width:100%}.roles.slider>button{flex:1}
+/* app logo: dark artwork on white, multiplied into the page so the white disappears */
+.applogo{height:46px;width:auto;mix-blend-mode:multiply;display:block;flex:none}
+.applogo.big{height:96px;margin:0 auto 6px}
+header .applogo{height:40px}
