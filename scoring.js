@@ -212,6 +212,6 @@ export function explain(fmt, holesN, rounds) {
   if (fmt.handicap === "peoria") parts.push(`<b>Peoria</b>: your handicap comes from your score on ${fmt.peoria_holes.length || "secret"} hidden holes, revealed when play finishes.`);
   if (fmt.max_score === "ndb") parts.push(`Hole scores are capped at <b>net double bogey</b>.`);
   if (fmt.max_score === "parplus") parts.push(`Hole scores are capped at <b>par + ${fmt.max_n}</b>.`);
-  parts.push(`${rounds} round${rounds > 1 ? "s" : ""} of ${holesN} holes. Ties: ${LABELS.tiebreak[fmt.tiebreak].toLowerCase()}. Top ${fmt.qualifiers} qualify.`);
+  parts.push(`${rounds} round${rounds > 1 ? "s" : ""} of ${holesN} holes. Ties: ${LABELS.tiebreak[fmt.tiebreak].toLowerCase()}.${fmt.qualifiers ? ` Top ${fmt.qualifiers} make the cut.` : ""}`);
   return parts;
 }
