@@ -34,7 +34,31 @@ export const FORMAT_DEFAULT = {
   tiebreak: "countback",        // countback | lowhcp | share
   qualifiers: 0,                // top N marked as qualifying
   lb_visibility: "live",        // live | final | hidden  (what players can see)
+  quota: { albatross: 16, eagle: 8, birdie: 4, par: 2, bogey: 1, double: 0 },  // Quota points (gross)
+  quota_base: 36,               // quota = base - handicap
+  skins_carry: true,            // tied holes carry over
+  erado_n: 3,                   // Erado: worst N holes dropped
+  team_format: "none",          // none | bestball | chachacha | worstball | sum | average | onegrossonenet | twogrossonenet | twonetonegross | lone | liv | shamble | scramble | ambrose | foursomes | greensomes | chapman
+  team_size: 2,                 // players per team
+  team_count: 1,                // best N balls per hole (best ball) / best N rounds (LIV)
 };
+export const ONE_BALL = new Set(["scramble", "ambrose", "foursomes", "greensomes", "chapman"]);
+/** WHS-recommended handicap allowances (Rules of Handicapping, Appendix C) and team handicap shares */
+export function recommendedAllowance(f) {
+  const t = f.team_format || "none", sz = f.team_size || 2;
+  if (t === "none") return f.scoring === "quota" || f.scoring === "skins" ? 100 : 95;
+  if (t === "bestball" || t === "shamble" || t === "chachacha") return f.scoring === "parbogey" ? 90 : 85;
+  if (ONE_BALL.has(t)) return 100;   // shares below already encode the team allowance
+  return 100;
+}
+export function teamShares(f) {
+  const t = f.team_format, sz = f.team_size || 2;
+  if (t === "foursomes") return [0.5, 0.5];
+  if (t === "greensomes" || t === "chapman") return [0.6, 0.4];
+  if (t === "ambrose") return Array(sz).fill(1 / (2 * sz));                       // NZ Ambrose: combined / (2 x players)
+  if (t === "scramble") return sz >= 4 ? [0.25, 0.2, 0.15, 0.1] : sz === 3 ? [0.3, 0.2, 0.1] : [0.35, 0.15];
+  return [];
+}
 
 export function normaliseFormat(f, city) {
   const out = { ...FORMAT_DEFAULT, ...(f || {}) };
@@ -46,13 +70,16 @@ export function normaliseFormat(f, city) {
 }
 
 export const LABELS = {
-  scoring: { stroke: "Stroke play", stableford: "Stableford", modified: "Modified Stableford", parbogey: "Par / Bogey" },
+  scoring: { stroke: "Stroke play", stableford: "Stableford", modified: "Modified Stableford", parbogey: "Par / Bogey", quota: "Quota", skins: "Skins", eclectic: "Eclectic (best of rounds)", erado: "Erado (drop worst holes)" },
+  team: { none: "Individual", bestball: "Best ball / Four-ball (better ball)", chachacha: "Cha Cha Cha (1-2-3 best balls)", worstball: "Worst ball", sum: "Team sum (all scores count)", average: "Team average",
+    onegrossonenet: "One gross + one net", twogrossonenet: "Two gross + one net", twonetonegross: "Two net + one gross", lone: "Lone Ranger (rotating money ball)", liv: "LIV (best rounds count)", shamble: "Shamble (best drive, then own ball)",
+    scramble: "Scramble (Texas / captain's choice)", ambrose: "Ambrose (handicap scramble)", foursomes: "Alternate shot (foursomes)", greensomes: "Greensomes", chapman: "Chapman (Pinehurst)" },
   handicap: { admin: "Player handicaps (set number or Super 36 round)", system36: "Super 36 from the game card (legacy)", peoria: "Peoria", none: "Scratch (no handicap)" },
   max_score: { none: "No cap", ndb: "Net double bogey", parplus: "Par + N" },
   tiebreak: { countback: "Countback (last 9, 6, 3, 1)", lowhcp: "Lower handicap wins", share: "Ties shared" },
 };
 
-const higherWins = f => f.scoring === "stableford" || f.scoring === "modified" || f.scoring === "parbogey";
+const higherWins = f => ["stableford","modified","parbogey","quota","skins"].includes(f.scoring);
 
 /** strokes received on a hole: handicap spread by stroke index across n holes */
 export function received(hcp, si, n) {
@@ -135,7 +162,9 @@ export function scorePlayer(fmt, holes, rounds, card, player) {
       if (fmt.scoring === "stroke") metric = capped - rec;                       // net strokes on the hole
       else if (fmt.scoring === "stableford") metric = pointsFor(target - capped, fmt.points);
       else if (fmt.scoring === "modified") metric = pointsFor(target - capped, fmt.points_modified);
-      else metric = capped < target ? 1 : capped === target ? 0 : -1;           // par/bogey
+      else if (fmt.scoring === "quota") metric = pointsFor(h.par - capped, fmt.quota || FORMAT_DEFAULT.quota);  // gross points
+      else if (fmt.scoring === "parbogey") metric = capped < target ? 1 : capped === target ? 0 : -1;
+      else metric = capped - rec - h.par;                                           // skins / eclectic / erado: net to par
       return { hole: h.hole, par: h.par, si: h.stroke_index, rec, strokes: s, capped, metric, s36: s36Points(s, h.par, fmt.s36), result: resultName(s, h.par) };
     });
     const pl = holesOut.filter(x => x.strokes);
@@ -143,12 +172,22 @@ export function scorePlayer(fmt, holes, rounds, card, player) {
     const adj = pl.reduce((t, x) => t + x.capped, 0);
     const parPlayed = pl.reduce((t, x) => t + x.par, 0);
     const recPlayed = pl.reduce((t, x) => t + x.rec, 0);
-    const metric = fmt.scoring === "stroke" ? adj - recPlayed : pl.reduce((t, x) => t + x.metric, 0);
+    let metric = fmt.scoring === "stroke" ? adj - recPlayed : pl.reduce((t, x) => t + x.metric, 0);
+    if (fmt.scoring === "quota") metric -= Math.round((Math.round((fmt.quota_base ?? 36) * n / 18) - hcp) * pl.length / n);   // points minus (pro-rated) quota
+    if (fmt.scoring === "erado") { const v = pl.map(x => x.metric).sort((a, b) => b - a); metric = v.slice(Math.min(fmt.erado_n || 0, Math.max(0, v.length - 1))).reduce((t, x) => t + x, 0); }
     perRound.push({ round: r, holes: holesOut, played: pl.length, gross, adj, toPar: adj - parPlayed, netToPar: adj - parPlayed - recPlayed, hcp, hcpKnown, metric });
     tGross += gross; tPar += parPlayed; tPlayed += pl.length; tHcp += hcp;
     tMetric += fmt.scoring === "stroke" ? adj - recPlayed - parPlayed : metric; // stroke ranks on net/gross to par so in-progress cards compare fairly
     if (pl.length < n) complete = false;
   }
+  if (fmt.scoring === "eclectic") {     // best net-to-par on each hole across all rounds
+    const best = holes.map(h => { const v = perRound.map(r => r.holes.find(x => x.hole === h.hole)).filter(x => x && x.strokes).map(x => x.metric); return v.length ? Math.min(...v) : null; });
+    tMetric = best.filter(x => x != null).reduce((t, x) => t + x, 0); tPlayed = best.filter(x => x != null).length; complete = tPlayed === n;
+    perRound.forEach(r => r.eclectic = true); 
+    return finish();
+  }
+  return finish();
+  function finish(){
   const last = perRound[perRound.length - 1];
   return {
     rounds: perRound, played: tPlayed, total: n * rounds, complete,
@@ -160,13 +199,100 @@ export function scorePlayer(fmt, holes, rounds, card, player) {
       const tail = last.holes.slice(-Math.min(k, last.holes.length)).filter(x => x.strokes);
       return tail.reduce((t, x) => t + (fmt.scoring === "stroke" ? x.capped - x.rec : x.metric), 0);
     }) : [],
+    total: fmt.scoring === "eclectic" ? n : n * rounds,
   };
+  }
 }
 
 /** Rank a whole field. players: [{id, full_name, home_club, playing_handicap, handicap_index, ...}] */
 export function leaderboard(fmt, holes, rounds, players, cardsByPlayer) {
-  const hi = higherWins(fmt);
+  if (fmt.team_format && fmt.team_format !== "none") return teamLeaderboard(fmt, holes, rounds, players, cardsByPlayer);
   const rows = players.map(p => ({ ...p, sc: scorePlayer(fmt, holes, rounds, cardsByPlayer.get(p.id) || new Map(), p) }));
+  if (fmt.scoring === "skins") applySkins(fmt, rows);
+  return rank(fmt, rows);
+}
+/** Skins: lowest unique (net) score on a hole wins it; ties carry over when on. Decided once everyone who has started has played the hole. */
+function applySkins(fmt, rows) {
+  const live = rows.filter(r => r.sc.played);
+  rows.forEach(r => { r.sc.metric = 0; r.sc.skins = []; });
+  let pot = 0;
+  const R = live.length ? live[0].sc.rounds.length : 0;
+  for (let ri = 0; ri < R; ri++) {
+    const H = live[0].sc.rounds[ri].holes.length;
+    for (let hi = 0; hi < H; hi++) {
+      const sc = live.map(r => ({ r, x: r.sc.rounds[ri].holes[hi] }));
+      if (!sc.length || sc.some(o => !o.x.strokes)) continue;
+      pot += 1;
+      const low = Math.min(...sc.map(o => o.x.metric)), win = sc.filter(o => o.x.metric === low);
+      if (win.length === 1) { win[0].r.sc.metric += pot; win[0].r.sc.skins.push(`R${ri + 1} H${sc[0].x.hole}${pot > 1 ? ` (×${pot})` : ""}`); pot = 0; }
+      else if (!fmt.skins_carry) pot = 0;
+    }
+  }
+  rows.forEach(r => r.sc.countback = [0, 0, 0, 0]);
+}
+/** Team formats. Rows look like player rows (id "t:<team>") so every table can show them. */
+export function teamLeaderboard(fmt, holes, rounds, players, cardsByPlayer) {
+  const groups = new Map();
+  players.forEach(p => { const t = (p.team || "").trim() || `Unassigned: ${p.full_name}`; if (!groups.has(t)) groups.set(t, []); groups.get(t).push(p); });
+  const t = fmt.team_format, n = holes.length, pts = higherWins(fmt) && fmt.scoring !== "skins";
+  const rows = [...groups].map(([name, mem]) => {
+    mem.sort((a, b) => a.id - b.id);
+    const base = { id: "t:" + name, team: name, full_name: name, home_club: mem.map(m => m.full_name.split(" ")[0]).join(" · "), members: mem, is_me: mem.some(m => m.is_me), captain: mem[0].id };
+    if (ONE_BALL.has(t)) {    // one team card (kept on the captain), team handicap from members' shares
+      const sh = teamShares(fmt), hs = mem.map(m => m.playing_handicap ?? (m.handicap_index != null ? Math.round(m.handicap_index * 125 / 113) : 0)).sort((a, b) => a - b);
+      const teamHcp = Math.round(hs.reduce((s2, h, i) => s2 + h * (t === "ambrose" ? sh[0] : (sh[i] || 0)), 0));
+      return { ...base, sc: scorePlayer({ ...fmt, handicap: fmt.handicap === "none" ? "none" : "admin", allowance: 100 }, holes, rounds, cardsByPlayer.get(mem[0].id) || new Map(), { playing_handicap: teamHcp }) };
+    }
+    const ms = mem.map(m => scorePlayer(fmt.scoring === "skins" ? { ...fmt, scoring: "stroke" } : fmt, holes, rounds, cardsByPlayer.get(m.id) || new Map(), m));
+    if (t === "liv") {     // best N member rounds
+      const k = Math.max(1, fmt.team_count || 3), per = [];
+      let metric = 0, played = 0, complete = true;
+      for (let r = 0; r < rounds; r++) {
+        const v = ms.map(sc => sc.rounds[r]).filter(x => x.played).map(x => fmt.scoring === "stroke" ? x.netToPar : x.metric).sort((a, b) => pts ? b - a : a - b).slice(0, k);
+        metric += v.reduce((s2, x) => s2 + x, 0); played += ms.reduce((s2, sc) => s2 + sc.rounds[r].played, 0); if (v.length < Math.min(k, mem.length)) complete = false;
+      }
+      return { ...base, sc: { rounds: ms[0].rounds.map(r => ({ ...r, holes: r.holes.map(h => ({ ...h, strokes: null })) })), played, total: n * rounds * mem.length, complete: complete && ms.every(s2 => s2.complete), gross: ms.reduce((s2, x) => s2 + x.gross, 0), hcp: 0, hcpKnown: true, metric, countback: [0, 0, 0, 0], net: null } };
+    }
+    const perRound = []; let metric = 0, played = 0, gross = 0;
+    for (let r = 0; r < rounds; r++) {
+      const hOut = holes.map((h, hi) => {
+        const xs = ms.map((sc, mi) => ({ mi, x: sc.rounds[r].holes[hi] })).filter(o => o.x.strokes);
+        const val = o => pts ? o.x.metric : (o.x.capped - o.x.rec - o.x.par);       // per-hole value: points, or net to par
+        const gv = o => o.x.capped - o.x.par;                                          // gross to par
+        const better = (a, b) => pts ? b - a : a - b;
+        const best = (arr, f, k) => arr.map(f).sort(better).slice(0, k);
+        let need = 1, v = null;
+        if (t === "bestball" || t === "shamble") { need = Math.min(fmt.team_count || 1, mem.length); if (xs.length >= need) v = best(xs, val, need).reduce((a, b) => a + b, 0); }
+        else if (t === "chachacha") { need = Math.min((hi % 3) + 1, mem.length); if (xs.length >= need) v = best(xs, val, need).reduce((a, b) => a + b, 0); }
+        else if (t === "worstball") { need = mem.length; if (xs.length >= need) v = best(xs, val, need).pop(); }
+        else if (t === "sum") { need = mem.length; if (xs.length >= need) v = xs.map(val).reduce((a, b) => a + b, 0); }
+        else if (t === "average") { need = mem.length; if (xs.length >= need) v = Math.round(xs.map(val).reduce((a, b) => a + b, 0) / xs.length * 10) / 10; }
+        else if (t === "onegrossonenet") { need = Math.min(2, mem.length); if (xs.length >= need) v = best(xs, gv, 1)[0] + best(xs, val, 1)[0]; }
+        else if (t === "twogrossonenet" || t === "twonetonegross") {
+          need = Math.min(3, mem.length);
+          if (xs.length >= need) { let bestV = null; const gN = t === "twogrossonenet" ? 2 : 1;
+            const pick = (used, left, acc) => { if (!left.length) { if (bestV == null || better(acc, bestV) < 0) bestV = acc; return; }
+              const [kind, ...rest] = left; xs.forEach(o => { if (!used.has(o.mi)) { used.add(o.mi); pick(used, rest, acc + (kind === "g" ? gv(o) : val(o))); used.delete(o.mi); } }); };
+            const kinds = [...Array(gN).fill("g"), ...Array(3 - gN).fill("n")].slice(0, need); pick(new Set(), kinds, 0); v = bestV; } }
+        else if (t === "lone") { const ranger = (hi + r * n) % mem.length; need = Math.min(2, mem.length);
+          const lr = xs.find(o => o.mi === ranger); if (lr && xs.length >= need) v = val(lr) + (mem.length > 1 ? best(xs.filter(o => o.mi !== ranger), val, 1)[0] : 0); }
+        return { hole: h.hole, par: h.par, si: h.stroke_index, rec: 0, strokes: v == null ? null : v, metric: v, capped: v };
+      });
+      const pl = hOut.filter(x => x.strokes != null);
+      const m = pl.reduce((a, x) => a + x.metric, 0);
+      perRound.push({ round: r + 1, holes: hOut, played: pl.length, gross: 0, metric: m, hcp: 0, hcpKnown: true, toPar: m, netToPar: m, team: true });
+      metric += m; played += pl.length;
+    }
+    gross = ms.reduce((a, x) => a + x.gross, 0);
+    const last = perRound[perRound.length - 1];
+    return { ...base, sc: { rounds: perRound, played, total: n * rounds, complete: played === n * rounds, gross, toPar: metric, hcp: 0, hcpKnown: true, metric: Math.round(metric * 10) / 10, net: null,
+      countback: [9, 6, 3, 1].map(k => last.holes.slice(-Math.min(k, n)).filter(x => x.strokes != null).reduce((a, x) => a + x.metric, 0)) } };
+  });
+  if (fmt.scoring === "skins") applySkins(fmt, rows);
+  return rank(fmt, rows);
+}
+function rank(fmt, rows) {
+  const hi = higherWins(fmt);
   const started = rows.filter(r => r.sc.played > 0), notStarted = rows.filter(r => r.sc.played === 0);
   const cmp = (a, b) => {
     let d = hi ? b.sc.metric - a.sc.metric : a.sc.metric - b.sc.metric;
@@ -187,12 +313,15 @@ export function leaderboard(fmt, holes, rounds, players, cardsByPlayer) {
 /** How the main number is shown */
 export function fmtMetric(fmt, sc) {
   if (!sc.played) return "–";
+  if (fmt.scoring === "skins") return `${sc.metric} skin${sc.metric === 1 ? "" : "s"}`;
+  if (fmt.scoring === "quota") { const v = sc.metric; return v === 0 ? "0" : v > 0 ? `+${v}` : `${v}`; }
+  if (fmt.scoring === "eclectic" || fmt.scoring === "erado" || (fmt.team_format && fmt.team_format !== "none" && !ONE_BALL.has(fmt.team_format) && fmt.scoring === "stroke")) { const v = Math.round(sc.metric * 10) / 10; return v === 0 ? "E" : v > 0 ? `+${v}` : `${v}`; }
   if (fmt.scoring === "stroke") { const v = sc.metric; return v === 0 ? "E" : v > 0 ? `+${v}` : `${v}`; }
   if (fmt.scoring === "parbogey") { const v = sc.metric; return v === 0 ? "AS" : v > 0 ? `${v} up` : `${-v} down`; }
   return `${sc.metric} pts`;
 }
-export const metricLabel = fmt => fmt.scoring === "stroke" ? (fmt.basis === "net" && fmt.handicap !== "none" ? "Net to par" : "To par")
-  : fmt.scoring === "parbogey" ? "vs par" : "Points";
+export const metricLabel = fmt => fmt.scoring === "stroke" || fmt.scoring === "eclectic" || fmt.scoring === "erado" ? (fmt.basis === "net" && fmt.handicap !== "none" ? "Net to par" : "To par")
+  : fmt.scoring === "parbogey" ? "vs par" : fmt.scoring === "skins" ? "Skins" : fmt.scoring === "quota" ? "vs quota" : "Points";
 
 /** Plain-English explanation for players */
 export function explain(fmt, holesN, rounds) {
@@ -202,6 +331,19 @@ export function explain(fmt, holesN, rounds) {
   if (fmt.scoring === "stableford" || fmt.scoring === "modified") {
     const t = fmt.scoring === "modified" ? fmt.points_modified : fmt.points;
     parts.push(`<b>${LABELS.scoring[fmt.scoring]}</b>${net ? " (net)" : ""}: points on each hole: albatross ${t.albatross}, eagle ${t.eagle}, birdie ${t.birdie}, par ${t.par}, bogey ${t.bogey}, double or worse ${t.double}. Most points wins.`);
+  }
+  if (fmt.scoring === "quota") { const q = fmt.quota || FORMAT_DEFAULT.quota; parts.push(`<b>Quota</b>: your target is ${Math.round((fmt.quota_base ?? 36) * holesN / 18)} minus your handicap. Points per hole (gross): bogey ${q.bogey}, par ${q.par}, birdie ${q.birdie}, eagle ${q.eagle}. Beat your quota by the most to win.`); }
+  if (fmt.scoring === "skins") parts.push(`<b>Skins</b>: win a hole outright with the lowest ${net ? "net " : ""}score to take a skin${fmt.skins_carry ? "; tied holes carry over to the next hole" : ""}. Most skins wins.`);
+  if (fmt.scoring === "eclectic") parts.push(`<b>Eclectic</b>: across all ${rounds} rounds only your best ${net ? "net " : ""}score on each hole counts. Lowest total to par wins.`);
+  if (fmt.scoring === "erado") parts.push(`<b>Erado</b>: ${net ? "net " : ""}stroke play, but your worst ${fmt.erado_n} holes are wiped off. Lowest total to par wins.`);
+  const T = fmt.team_format || "none";
+  if (T !== "none") {
+    const what = { bestball: `the best ${fmt.team_count > 1 ? fmt.team_count + " scores" : "score"} on each hole counts`, chachacha: "the best 1, then 2, then 3 scores count, rotating each hole", worstball: "the worst score on each hole counts",
+      sum: "every player's score counts", average: "the team's average score counts", onegrossonenet: "the lowest gross plus the lowest net score count", twogrossonenet: "the two lowest gross and one lowest net (different players) count",
+      twonetonegross: "the two lowest net and one lowest gross (different players) count", lone: "the rotating Lone Ranger's score plus the best other score count", liv: `the best ${fmt.team_count || 3} rounds of the team count`,
+      shamble: "everyone plays from the best drive, then the best score counts", scramble: "everyone hits, the team picks the best shot each time; one team score per hole", ambrose: "a scramble with a team handicap (combined handicaps ÷ twice the team size)",
+      foursomes: "partners take alternate shots with one ball; one team score", greensomes: "both drive, pick the best, then alternate shots; one team score", chapman: "both drive, swap for second shots, pick the best ball, then alternate; one team score" }[T];
+    parts.push(`<b>Team format: ${LABELS.team[T]}</b> (teams of ${fmt.team_size}): ${what}.${ONE_BALL.has(T) ? " Any team member can enter the team card." : ""}`);
   }
   if (fmt.scoring === "parbogey") parts.push(`<b>Par / Bogey</b>: beat ${net ? "net " : ""}par on a hole to win it (+1), match it to halve (0), lose it (−1). Best total wins.`);
   if (fmt.handicap === "system36") { const t = fmt.s36, base = Math.round((fmt.s36_base ?? 36) * holesN / 18);

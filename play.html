@@ -208,7 +208,8 @@ const d0 = s => { const [y,m,d] = s.split("-").map(Number); return new Date(y,m-
 const range = c => { const a = d0(c.start_date), b = d0(c.end_date); return +a===+b ? `${a.getDate()} ${MON[a.getMonth()]}` : a.getMonth()===b.getMonth() ? `${a.getDate()}–${b.getDate()} ${MON[a.getMonth()]}` : `${a.getDate()} ${MON[a.getMonth()]} – ${b.getDate()} ${MON[b.getMonth()]}`; };
 const key = (r,h) => r + "-" + h;
 
-let hcard = new Map();
+let hcard = new Map(), SCID = null, THCP = null;
+const sid = () => SCID || P.id;
 let P = null, city = null, F = null, holes = [], card = new Map(), field = { players: [], cards: new Map(), restricted: false, at: null }, R = 1, TEE = null, timer = null;
 
 async function boot(){
@@ -223,7 +224,7 @@ async function boot(){
     t.innerHTML = E.map(e => `<option value="${e.id}" ${e.id===pid?"selected":""}>${esc(e.name)} · ${e.status==="live"?"Live":e.status==="completed"?"Completed":"Upcoming"}</option>`).join("");
     t.addEventListener("change", () => { try{ localStorage.setItem("isl.entry", t.value); }catch{} location.reload(); }); }
   const [pr, cr, hr, sr, hc] = await Promise.all([
-    sb.from("participants").select("id,full_name,home_club,handicap_index,playing_handicap,city_id,hcp_mode,s36_handicap").eq("id", pid).single(),
+    sb.from("participants").select("id,full_name,home_club,handicap_index,playing_handicap,city_id,hcp_mode,s36_handicap,team").eq("id", pid).single(),
     sb.from("cities").select("*").eq("id", me.player.city_id).single(),
     sb.from("holes").select("*").eq("city_id", me.player.city_id).order("hole"),
     sb.from("hole_scores").select("round,hole,strokes").eq("participant_id", pid),
@@ -240,6 +241,13 @@ async function boot(){
   $("#pevent").textContent = `${city.name} · ${range(city)} · ${city.venue || ""}`;
   $("#loading").remove();
   await loadField();
+  if(G.ONE_BALL.has(F.team_format) && P.team){   // one team card, kept on the captain (lowest id); anyone in the team can enter it
+    const mates = field.players.filter(x => x.team === P.team).sort((a,b) => a.id - b.id);
+    if(mates.length){ SCID = mates[0].id; const sh = G.teamShares(F), hs = mates.map(m => m.playing_handicap ?? 0).sort((a,b) => a-b);
+      THCP = Math.round(hs.reduce((t,h,i) => t + h * (F.team_format === "ambrose" ? sh[0] : (sh[i]||0)), 0));
+      if(SCID !== P.id){ const { data } = await sb.from("hole_scores").select("round,hole,strokes").eq("participant_id", SCID); card = new Map((data||[]).map(r => [key(r.round, r.hole), r.strokes])); }
+      $("#pname").textContent = `${P.full_name} · Team ${P.team}`; }
+  }
   route();
   syncPill(); flush();
   timer = setInterval(async () => {
@@ -261,7 +269,7 @@ async function loadField(){
 }
 const course = () => holes.map(h => ({ hole: h.hole, par: h.par, stroke_index: h.stroke_index }));
 const eff = () => P.hcp_mode === "super36" ? P.s36_handicap : P.playing_handicap;
-const Pg = () => ({ ...P, playing_handicap: eff() });
+const Pg = () => ({ ...P, playing_handicap: THCP != null ? THCP : eff() });
 const mine = () => G.scorePlayer(F, course(), city.rounds_count, card, Pg());
 const isHcpPhase = () => (city.phase || "handicap") === "handicap";
 const s36F = () => G.normaliseFormat({ ...F, handicap: "system36", scoring: "stroke", basis: "gross", allowance: 100, hcp_max: 99, max_score: "none" });
@@ -354,7 +362,7 @@ function renderStats(sc, FN = F, HC = false){
 }
 const pending = new Map();
 /* ---------- offline queue: holes saved on the phone, sent when signal returns ---------- */
-const QKEY = () => "igc.queue." + P.id;
+const QKEY = () => "isl.queue." + P.id;
 const qGet = () => { try{ return JSON.parse(localStorage.getItem(QKEY())) || []; }catch(e){ return []; } };
 const qSet = q => { try{ localStorage.setItem(QKEY(), JSON.stringify(q)); }catch(e){} syncPill(); };
 function enqueue(item){ const q = qGet().filter(x => !(x.t === item.t && x.r === item.r && x.h === item.h)); q.push(item); qSet(q); }
@@ -363,8 +371,8 @@ async function flush(){
   const left = [];
   for(const x of q){
     const tbl = sb.from(x.t);
-    const req = x.v ? tbl.upsert(x.t === "hcp_scores" ? { participant_id: P.id, hole: x.h, strokes: x.v } : { participant_id: P.id, round: x.r, hole: x.h, strokes: x.v })
-                    : (x.t === "hcp_scores" ? tbl.delete().eq("participant_id", P.id).eq("hole", x.h) : tbl.delete().eq("participant_id", P.id).eq("round", x.r).eq("hole", x.h));
+    const req = x.v ? tbl.upsert(x.t === "hcp_scores" ? { participant_id: P.id, hole: x.h, strokes: x.v } : { participant_id: sid(), round: x.r, hole: x.h, strokes: x.v })
+                    : (x.t === "hcp_scores" ? tbl.delete().eq("participant_id", P.id).eq("hole", x.h) : tbl.delete().eq("participant_id", sid()).eq("round", x.r).eq("hole", x.h));
     const { error } = await req;
     if(error && isNet(error)) left.push(x);           // still offline: keep
     else if(error) console.warn("dropped queued hole", x, error.message);  // rejected (e.g. scoring closed)
@@ -388,7 +396,7 @@ function save(h, v, tr, HC = false){
   pending.set(h, setTimeout(async () => {
     const q = HC
       ? (v ? sb.from("hcp_scores").upsert({ participant_id: P.id, hole: h, strokes: v }) : sb.from("hcp_scores").delete().eq("participant_id", P.id).eq("hole", h))
-      : (v ? sb.from("hole_scores").upsert({ participant_id: P.id, round: r, hole: h, strokes: v }) : sb.from("hole_scores").delete().eq("participant_id", P.id).eq("round", r).eq("hole", h));
+      : (v ? sb.from("hole_scores").upsert({ participant_id: sid(), round: r, hole: h, strokes: v }) : sb.from("hole_scores").delete().eq("participant_id", sid()).eq("round", r).eq("hole", h));
     let error = null; try{ ({ error } = await q); }catch(e){ error = e; }
     if(error && isNet(error)){ enqueue({ t: HC ? "hcp_scores" : "hole_scores", r, h, v }); error = null; }
     if(error){ res.innerHTML = `<span class="st err" title="${esc(error.message)}">Not saved – retry</span>`; return; }

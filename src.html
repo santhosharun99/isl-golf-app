@@ -501,6 +501,9 @@ dialog.ckdlg.ccdlg{width:min(1180px,97vw)}
 .tpick select{font:inherit;font-size:14px;font-weight:600;letter-spacing:0;text-transform:none;color:#1f2a22;border:1px solid rgba(38,66,40,.2);border-radius:12px;padding:9px 12px;background:#fff;min-width:0}
 .tpick .tp-main select{border-color:var(--navy,#2F5532);box-shadow:inset 0 0 0 1px var(--navy,#2F5532)}
 @media (max-width:760px){.tpick{grid-template-columns:1fr 1fr 1fr}.tpick .tp-main{grid-column:1/-1}}
+.custn{margin-top:8px;width:180px;font:inherit;border:1px solid rgba(38,66,40,.25);border-radius:10px;padding:8px 10px}.custn.hidden{display:none}
+.teamin{width:110px;font:inherit;font-size:13px;border:1px solid transparent;border-radius:8px;padding:4px 8px;background:rgba(255,255,255,.6)}.teamin:hover,.teamin:focus{border-color:rgba(38,66,40,.3);background:#fff}
+#fTeam{font:inherit;border:1px solid rgba(38,66,40,.2);border-radius:10px;padding:8px 10px;background:#fff}#fExtra.hidden,#fTeamOpts.hidden{display:none}
 .tc-facts .tc-setup{background:#fbe7d3;color:#8a4a14}
 .ready-list{list-style:none;margin:4px 0 14px;padding:0;display:grid;gap:6px}.ready-list li{font-size:13.5px;color:#7a877c}.ready-list li.ok{color:#1f6b3d;font-weight:600}
 .st-act{display:flex;gap:8px;flex-wrap:wrap}.panel.phase.hidden{display:none}
@@ -585,6 +588,7 @@ dialog.ckdlg.ccdlg{width:min(1180px,97vw)}
     <div class="tn2"><label>Email (their login)<input id="plEmail" type="email" required></label><label>Mobile<input id="plMobile" inputmode="tel"></label></div>
     <div class="tn2"><label>Home club<input id="plClub"></label><label>Handicap index<input id="plHcp" type="number" step="0.1" min="-10" max="54" placeholder="N/A"></label></div>
     <div class="tn2"><label>Gender<select id="plGender"><option value="">–</option><option value="M">Male</option><option value="F">Female</option></select></label><label>Password for the player app<input id="plPw" placeholder="Leave blank to keep their current one"></label></div>
+    <label>Team <span class="muted" style="font-weight:400">(for team formats, e.g. "Team 1")</span><input id="plTeam" maxlength="30"></label>
   </div>
   <p class="auth-message" id="plMsg"></p>
   <div class="ckdlg-actions"><button class="btn btn-primary" type="submit" id="plOk">Add player</button><button class="btn btn-ghost" type="button" id="plCancel">Cancel</button></div></form></dialog>
@@ -632,7 +636,7 @@ async function selectAll(table, columns, order){
 async function loadLive(){
   const [cities, players, scores, holes] = await Promise.all([
     selectAll("cities", "*", "start_date"),
-    selectAll("participants", "id,city_id,full_name,gender,mobile,email,home_club,handicap_index,playing_handicap,hcp_mode,s36_handicap,tshirt_size,category,payment_status,accommodation,airport_transfer,registered_at,import_batch", "id"),
+    selectAll("participants", "id,city_id,full_name,gender,mobile,email,home_club,handicap_index,playing_handicap,hcp_mode,s36_handicap,team,tshirt_size,category,payment_status,accommodation,airport_transfer,registered_at,import_batch", "id"),
     selectAll("scores", "*", "participant_id"),
     selectAll("holes", "*", "hole")
   ]);
@@ -688,13 +692,14 @@ function statusPill(c){
 }
 
 /* ---------- views ---------- */
-const CHOICES = ["holes","rounds","scoring","basis","handicap"];
+const CHOICES = ["holes","rounds","scoring","basis","handicap","team"];
 const chosenOf = c => { const f = c.format || {}; return new Set(Array.isArray(f.chosen) ? f.chosen : Object.keys(f).length ? CHOICES : []); };
 function readiness(c){
   const CH = chosenOf(c), H = (S.holesBy.get(c.id) || []).filter(h => h.hole <= c.holes_count);
   const course = CH.has("holes") && H.length >= c.holes_count && H.every(h => h.par && h.stroke_index);
   return [["Holes per round", CH.has("holes")], ["Number of rounds", CH.has("rounds")], ["Scoring format", CH.has("scoring")], ["Gross or net", CH.has("basis")],
-    ["Handicap source", CH.has("handicap")], ["Course card saved", course], ["At least one player", playersIn(c.id).length > 0]];
+    ["Handicap source", CH.has("handicap")], ["Individual or team format", CH.has("team")], ["Course card saved", course], ["At least one player", playersIn(c.id).length > 0],
+    ...((c.format?.team_format || "none") !== "none" ? [["Every player in a team", playersIn(c.id).length > 0 && playersIn(c.id).every(p => (p.team||"").trim())]] : [])];
 }
 const isReady = c => readiness(c).every(x => x[1]);
 const started = c => c.status !== "upcoming" || c.scoring_open;
@@ -795,7 +800,7 @@ function renderParticipants(){
     <div class="h-row"><h2>Players</h2><span class="sub">Players entered in each tournament · add one at a time or import a sheet</span></div><div class="hr"></div>
     <div id="pPick"></div><div class="toolbar"><span class="spacer"></span>
       <input type="search" class="search" id="pSearch" placeholder="Search name, club, mobile or email" value="${esc(S.pQuery)}">
-      <button class="btn btn-primary" id="pAdd">+ Add player</button><button class="btn btn-ghost" id="pImport">Import sheet</button>
+      <button class="btn btn-primary" id="pAdd">+ Add player</button><button class="btn btn-ghost" id="pImport">Import sheet</button><button class="btn btn-ghost" id="pTeams">Make teams</button>
       <button class="btn btn-ghost" id="pCopy">Copy as CSV</button></div>
     <div class="tablewrap"><table><thead><tr id="pHead"></tr></thead><tbody id="pBody"></tbody></table></div>
     <div class="count" id="pCount"></div>`;
@@ -803,6 +808,7 @@ function renderParticipants(){
   v.querySelector("#pCopy").addEventListener("click", copyCSV);
   v.querySelector("#pImport").addEventListener("click", openRegImport);
   v.querySelector("#pAdd").addEventListener("click", () => openPlayer(null));
+  v.querySelector("#pTeams").addEventListener("click", makeTeams);
   fillParticipants();
 }
 function filteredPlayers(){
@@ -816,9 +822,9 @@ function fillParticipants(){
   wirePicker(pk, id => { if(id != null) S.pCity = id; fillParticipants(); }, true);
   const all = S.pCity==="all", rows = filteredPlayers();
   const reg = rows.some(p => p.category || p.tshirt_size || p.payment_status);
-  $("#pHead").innerHTML = `<th>#</th><th>Player</th>${all?"<th>Tournament</th>":""}<th>Home club</th><th class="r">HCP index</th><th>Mobile</th><th>Email</th>${reg?"<th>Category</th><th>T-shirt</th><th>Payment</th><th>Accom.</th><th>Transfer</th>":""}${!all && S.ev?.get(S.pCity)?.cards.size ? `<th class="r">${G.metricLabel(fmtOf(cityById(S.pCity)))}</th>` : ""}`;
+  $("#pHead").innerHTML = `<th>#</th><th>Player</th>${all?"<th>Tournament</th>":""}<th>Team</th><th>Home club</th><th class="r">HCP index</th><th>Mobile</th><th>Email</th>${reg?"<th>Category</th><th>T-shirt</th><th>Payment</th><th>Accom.</th><th>Transfer</th>":""}${!all && S.ev?.get(S.pCity)?.cards.size ? `<th class="r">${G.metricLabel(fmtOf(cityById(S.pCity)))}</th>` : ""}`;
   const showNet = !all && !!S.ev?.get(S.pCity)?.cards.size;
-  $("#pBody").innerHTML = rows.map((p,i) => `<tr${hasCard(p) ? ` class="clickable" data-pid="${p.id}" title="View scorecard"` : ""}><td class="muted num">${i+1}</td><td><b>${esc(p.full_name)}</b></td>${all?`<td>${esc(cityById(p.city_id).name)}</td>`:""}<td>${esc(p.home_club)}</td><td class="r num">${p.handicap_index == null ? '<span class="muted">N/A</span>' : Number(p.handicap_index).toFixed(1)}</td><td class="num">${esc(p.mobile)}</td><td><a class="mail" href="mailto:${esc(p.email)}">${esc(p.email)}</a></td>${reg?`<td>${esc(p.category||"")}</td><td>${esc(p.tshirt_size||"")}</td><td>${yn(p.payment_status)}</td><td>${yn(p.accommodation)}</td><td>${yn(p.airport_transfer)}</td>`:""}${showNet?`<td class="r num net">${metricOf(p)}</td>`:""}</tr>`).join("")
+  $("#pBody").innerHTML = rows.map((p,i) => `<tr${hasCard(p) ? ` class="clickable" data-pid="${p.id}" title="View scorecard"` : ""}><td class="muted num">${i+1}</td><td><b>${esc(p.full_name)}</b></td>${all?`<td>${esc(cityById(p.city_id).name)}</td>`:""}<td><input class="teamin" data-tp="${p.id}" value="${esc(p.team||"")}" placeholder="–" maxlength="30" aria-label="Team for ${esc(p.full_name)}"></td><td>${esc(p.home_club)}</td><td class="r num">${p.handicap_index == null ? '<span class="muted">N/A</span>' : Number(p.handicap_index).toFixed(1)}</td><td class="num">${esc(p.mobile)}</td><td><a class="mail" href="mailto:${esc(p.email)}">${esc(p.email)}</a></td>${reg?`<td>${esc(p.category||"")}</td><td>${esc(p.tshirt_size||"")}</td><td>${yn(p.payment_status)}</td><td>${yn(p.accommodation)}</td><td>${yn(p.airport_transfer)}</td>`:""}${showNet?`<td class="r num net">${metricOf(p)}</td>`:""}</tr>`).join("")
     || `<tr><td colspan="8" class="muted" style="padding:28px;text-align:center">${
         S.pQuery.trim() ? `No players match “${esc(S.pQuery)}”.`
         : (!all && regOf(cityById(S.pCity))==="not_open") ? `Registration for ${esc(cityById(S.pCity).name)} (${range(cityById(S.pCity))}) opens closer to the event. Players will appear here as they register.`
@@ -865,7 +871,7 @@ function renderScores(){
       ${rows.map((r,i) => { const q = r.sc.complete && i < f.qualifiers; return `<tr class="clickable ${q?"qual":""} ${i===f.qualifiers-1?"cut":""}" data-pid="${r.id}" title="View hole-by-hole scorecard"><td class="pos num">${r.tie?"T":""}${r.pos}</td><td><b>${esc(r.full_name)}</b></td><td>${esc(r.home_club)}</td>
         <td class="r num">${r.sc.complete?"F":`${r.sc.played}/${r.sc.total}`}</td>${R>1?r.sc.rounds.map(x=>`<td class="r num">${x.played?x.gross:"–"}</td>`).join(""):""}<td class="r num">${r.sc.gross||"–"}</td>
         <td class="r num">${f.handicap==="none"?"0":(r.sc.hcpKnown?r.sc.hcp:`<span class="muted">~${r.sc.hcp}</span>`)}</td>${f.scoring==="stroke"&&f.basis==="net"&&f.handicap!=="none"?`<td class="r num">${r.sc.net ?? "–"}</td>`:""}
-        <td class="r num net">${G.fmtMetric(f, r.sc)}</td>${f.qualifiers?`<td>${q?'<span class="pill q">Made cut</span>':""}</td>`:""}<td class="ccell">${ccPill(r.id)}<button type="button" class="btn btn-ghost cc-btn" data-cc="${r.id}" title="Photograph or upload this player's paper card and compare it with the entered scores">Check card</button></td></tr>`; }).join("")}
+        <td class="r num net">${G.fmtMetric(f, r.sc)}</td>${f.qualifiers?`<td>${q?'<span class="pill q">Made cut</span>':""}</td>`:""}${typeof r.id === "string" ? `<td class="muted">${esc(r.home_club)}</td>` : `<td class="ccell">${ccPill(r.id)}<button type="button" class="btn btn-ghost cc-btn" data-cc="${r.id}" title="Photograph or upload this player's paper card and compare it with the entered scores">Check card</button></td>`}</tr>`; }).join("")}
       </tbody></table></div><div class="count">${f.qualifiers?`Top ${f.qualifiers} finished cards (shaded) make the cut. `:""}~ = handicap still being worked out from an unfinished card.</div>`
     : `<div class="empty"><h3>No scores yet for ${esc(c.name)}</h3><p>${regOf(c)==="open" ? `${playersIn(c.id).length} players registered.` : "Registration opens closer to the event."} Scores appear here live as players enter their cards${c.scoring_open?"":" once scoring is opened in Tournament setup"}.</p></div>`}`;
   wirePicker($("#sPk"), async id => { if(id == null){ toast("No tournaments match those filters"); renderScores(); return; } S.sCity = id; if(!S.ev.get(S.sCity) && playersIn(S.sCity).length) await loadEvent(S.sCity); renderScores(); }, false);
@@ -1439,14 +1445,23 @@ function renderSetup(){
         </div>
         <div class="panel"><h3>Tournament format</h3><p class="hint">${esc(c.name)} · ${range(c)} · ${esc(c.venue||"")}</p>
           <div class="fgrid">
-            <label>Holes per round<div class="seg" id="suHoles">${[9,18].map(n => `<button type="button" data-n="${n}" class="${on("holes", draft.holes===n)}">${n} holes</button>`).join("")}<input type="number" id="suHolesN" min="1" max="18" value="${CH.has("holes")?draft.holes:""}" placeholder="Other" style="width:70px" aria-label="Custom number of holes"></div></label>
-            <label>Number of rounds<div class="seg" id="suRounds">${[1,2,3,4].map(n => `<button type="button" data-n="${n}" class="${on("rounds", draft.rounds===n)}">${n}</button>`).join("")}</div></label>
+            <label>Holes per round<div class="seg" id="suHoles">${[9,18].map(n => `<button type="button" data-n="${n}" class="${on("holes", draft.holes===n)}">${n} holes</button>`).join("")}<button type="button" data-n="custom" class="${on("holes", ![9,18].includes(draft.holes))}">Custom</button></div>
+              <input type="number" id="suHolesN" class="custn ${CH.has("holes") && ![9,18].includes(draft.holes) ? "" : "hidden"}" min="1" max="54" value="${draft.holes}" placeholder="How many holes?" aria-label="Custom number of holes"></label>
+            <label>Number of rounds<div class="seg" id="suRounds">${[1,2,3,4].map(n => `<button type="button" data-n="${n}" class="${on("rounds", draft.rounds===n)}">${n}</button>`).join("")}<button type="button" data-n="custom" class="${on("rounds", draft.rounds > 4)}">Custom</button></div>
+              <input type="number" id="suRoundsN" class="custn ${CH.has("rounds") && draft.rounds > 4 ? "" : "hidden"}" min="1" max="20" value="${draft.rounds}" placeholder="How many rounds?" aria-label="Custom number of rounds"></label>
           </div>
           <div class="actions"><span class="msg" id="suFmtMsg"></span><button class="btn btn-primary" id="suFmtSave">Save holes &amp; rounds</button></div>
         </div>
         <div class="panel"><h3>Competition format</h3><p class="hint">How cards turn into a leaderboard. Players see a plain-English summary of these rules.</p>
           <div class="fgrid">
-            <label>Scoring format<div class="optcards" id="fScoring">${Object.entries({stroke:"Lowest strokes wins (medal)", stableford:"Points per hole, most wins", modified:"Bonus for birdies, minus for bogeys", parbogey:"Win / halve / lose each hole vs par"}).map(([k,d]) => `<button type="button" data-v="${k}" class="${on("scoring", F.scoring===k)}"><b>${G.LABELS.scoring[k]}</b><span>${d}</span></button>`).join("")}</div></label>
+            <label>Scoring format<div class="optcards" id="fScoring">${Object.entries({stroke:"Lowest strokes wins (medal)", stableford:"Points per hole, most wins", modified:"Bonus for birdies, minus for bogeys", parbogey:"Win / halve / lose each hole vs par", quota:"Beat your points target (36 − handicap)", skins:"Win a hole outright to take a skin", eclectic:"Best score on each hole across rounds", erado:"Stroke play, worst holes wiped off"}).map(([k,d]) => `<button type="button" data-v="${k}" class="${on("scoring", F.scoring===k)}"><b>${G.LABELS.scoring[k]}</b><span>${d}</span></button>`).join("")}</div></label>
+            <label>Individual or team<select id="fTeam">${CH.has("team")?"":'<option value="" selected disabled>Select…</option>'}
+              <option value="none" ${CH.has("team")&&F.team_format==="none"?"selected":""}>Individual: everyone plays for themselves</option>
+              <optgroup label="Team: everyone plays their own ball">${["bestball","shamble","chachacha","worstball","sum","average","onegrossonenet","twogrossonenet","twonetonegross","lone","liv"].map(k => `<option value="${k}" ${CH.has("team")&&F.team_format===k?"selected":""}>${G.LABELS.team[k]}</option>`).join("")}</optgroup>
+              <optgroup label="Team: one ball, one team card">${["scramble","ambrose","foursomes","greensomes","chapman"].map(k => `<option value="${k}" ${CH.has("team")&&F.team_format===k?"selected":""}>${G.LABELS.team[k]}</option>`).join("")}</optgroup></select></label>
+            <div class="two hidden" id="fTeamOpts"><label>Players per team<input type="number" id="fTeamSize" min="2" max="8" value="${F.team_size}"></label><label id="fTeamCountL">Best balls that count<input type="number" id="fTeamCount" min="1" max="8" value="${F.team_count}"></label></div>
+            <div class="two hidden" id="fExtra"><label id="fEradoL">Worst holes dropped<input type="number" id="fErado" min="0" max="9" value="${F.erado_n}"></label><label id="fQuotaL">Quota start value<input type="number" id="fQuotaBase" min="1" max="72" value="${F.quota_base}"></label><label class="switch" id="fCarryL"><input type="checkbox" id="fCarry" ${F.skins_carry?"checked":""}> Tied holes carry over</label></div>
+            <div class="hint" id="fAllowRec"></div>
             <label>Gross or net<div class="seg" id="fBasis">${["net","gross"].map(k => `<button type="button" data-v="${k}" class="${on("basis", F.basis===k)}">${k==="net"?"Net (handicap applied)":"Gross (scratch)"}</button>`).join("")}</div></label>
             <label>Handicap source<select id="fHcp">${CH.has("handicap")?"":'<option value="" selected disabled>Select…</option>'}${Object.entries(G.LABELS.handicap).filter(([k]) => k==="admin" || k==="none" || k===F.handicap).map(([k,l]) => `<option value="${k}" ${CH.has("handicap")&&F.handicap===k?"selected":""}>${l}</option>`).join("")}</select></label>
             <div id="fHcpHelp" class="hint" style="margin:-6px 0 0"></div>
@@ -1550,10 +1565,17 @@ function renderSetup(){
   });
 
   // format controls
-  const setHoles = n => { CH.add("holes"); draft.holes = Math.min(18, Math.max(1, n || 18)); $("#suHolesN").value = draft.holes; v.querySelectorAll("#suHoles button").forEach(b => b.classList.toggle("on", +b.dataset.n === draft.holes)); F.peoria_holes = F.peoria_holes.filter(h => h <= draft.holes); drawCourse(); syncFormat(); };
-  v.querySelectorAll("#suHoles button").forEach(b => b.addEventListener("click", () => setHoles(+b.dataset.n)));
-  $("#suHolesN").addEventListener("change", e => setHoles(+e.target.value));
-  v.querySelectorAll("#suRounds button").forEach(b => b.addEventListener("click", () => { CH.add("rounds"); draft.rounds = +b.dataset.n; v.querySelectorAll("#suRounds button").forEach(x => x.classList.toggle("on", x === b)); preview(); }));
+  const setHoles = (n, custom) => { CH.add("holes"); draft.holes = Math.min(54, Math.max(1, n || 18)); $("#suHolesN").value = draft.holes; v.querySelectorAll("#suHoles button").forEach(b => b.classList.toggle("on", custom ? b.dataset.n === "custom" : +b.dataset.n === draft.holes)); F.peoria_holes = F.peoria_holes.filter(h => h <= draft.holes); drawCourse(); syncFormat(); };
+  v.querySelectorAll("#suHoles button").forEach(b => b.addEventListener("click", () => {
+    if(b.dataset.n === "custom"){ $("#suHolesN").classList.remove("hidden"); v.querySelectorAll("#suHoles button").forEach(x => x.classList.toggle("on", x === b)); $("#suHolesN").focus(); if(+$("#suHolesN").value) setHoles(+$("#suHolesN").value, true); return; }
+    $("#suHolesN").classList.add("hidden"); setHoles(+b.dataset.n); }));
+  $("#suHolesN").addEventListener("change", e => setHoles(+e.target.value, true));
+  const setRounds = (n, custom) => { CH.add("rounds"); draft.rounds = Math.min(20, Math.max(1, n || 1)); $("#suRoundsN").value = draft.rounds;
+    v.querySelectorAll("#suRounds button").forEach(x => x.classList.toggle("on", custom ? x.dataset.n === "custom" : +x.dataset.n === draft.rounds)); preview(); };
+  v.querySelectorAll("#suRounds button").forEach(b => b.addEventListener("click", () => {
+    if(b.dataset.n === "custom"){ $("#suRoundsN").classList.remove("hidden"); v.querySelectorAll("#suRounds button").forEach(x => x.classList.toggle("on", x === b)); $("#suRoundsN").focus(); if(+$("#suRoundsN").value) setRounds(+$("#suRoundsN").value, true); return; }
+    $("#suRoundsN").classList.add("hidden"); setRounds(+b.dataset.n); }));
+  $("#suRoundsN").addEventListener("change", e => setRounds(+e.target.value, true));
   wirePicker($("#suPk"), id => { if(id == null){ toast("No tournaments match those filters"); renderSetup(); return; } S.setupCity = id; renderSetup(); }, false);
 
   // ---- competition format wiring
@@ -1561,6 +1583,16 @@ function renderSetup(){
   function syncFormat(){
     v.querySelectorAll("#fScoring button").forEach(b => b.classList.toggle("on", CH.has("scoring") && b.dataset.v === F.scoring));
     v.querySelectorAll("#fBasis button").forEach(b => b.classList.toggle("on", CH.has("basis") && b.dataset.v === F.basis));
+    const T = F.team_format || "none", oneBall = G.ONE_BALL.has(T);
+    $("#fTeamOpts").classList.toggle("hidden", !CH.has("team") || T === "none");
+    $("#fTeamCountL").style.display = ["bestball","shamble","liv"].includes(T) ? "" : "none";
+    $("#fTeamCountL").firstChild.textContent = T === "liv" ? "Best rounds that count" : "Best balls that count";
+    $("#fExtra").classList.toggle("hidden", !["erado","quota","skins"].includes(F.scoring));
+    $("#fEradoL").style.display = F.scoring === "erado" ? "" : "none"; $("#fQuotaL").style.display = F.scoring === "quota" ? "" : "none"; $("#fCarryL").style.display = F.scoring === "skins" ? "" : "none";
+    const rec = G.recommendedAllowance(F), sh = G.teamShares(F);
+    $("#fAllowRec").innerHTML = !CH.has("team") ? "" : oneBall ? `Team handicap (WHS): ${T === "ambrose" ? "combined handicaps ÷ " + (2*F.team_size) : sh.map((x,i) => `${Math.round(x*100)}% of the ${["lowest","2nd","3rd","4th"][i]||"next"}`).join(" + ")}. Allowance below stays at 100%.`
+      : `WHS recommended handicap allowance for this format: <b>${rec}%</b> ${F.allowance !== rec ? `<button type="button" class="btn btn-ghost" id="fUseRec" style="padding:3px 10px;font-size:12px">Use ${rec}%</button>` : "✓"}`;
+    $("#fUseRec")?.addEventListener("click", () => { F.allowance = rec; $("#fAllow").value = rec; syncFormat(); });
     $("#fHcpHelp").textContent = CH.has("handicap") ? HCP_HELP[F.handicap] : "Choose where each player's handicap comes from.";
     $("#fPeoria").classList.toggle("hidden", F.handicap !== "peoria");
     $("#fS36").classList.toggle("hidden", !(F.handicap === "system36" || F.handicap === "admin"));
@@ -1582,6 +1614,12 @@ function renderSetup(){
   function preview(){ $("#fPreview").innerHTML = `<div class="tag">What players will read</div>` + G.explain(F, draft.holes, draft.rounds).map(t => `<p>${t}</p>`).join(""); }
   v.querySelectorAll("#fScoring button").forEach(b => b.addEventListener("click", () => { CH.add("scoring"); F.scoring = b.dataset.v; syncFormat(); }));
   v.querySelectorAll("#fBasis button").forEach(b => b.addEventListener("click", () => { CH.add("basis"); F.basis = b.dataset.v; syncFormat(); }));
+  $("#fTeam").addEventListener("change", e => { CH.add("team"); F.team_format = e.target.value; if(G.ONE_BALL.has(F.team_format)){ F.team_size = F.team_format === "foursomes" || F.team_format === "greensomes" || F.team_format === "chapman" ? 2 : Math.max(2, F.team_size); $("#fTeamSize").value = F.team_size; F.allowance = 100; } else if(CH.has("scoring")){ F.allowance = G.recommendedAllowance(F); } $("#fAllow").value = F.allowance; syncFormat(); });
+  $("#fTeamSize").addEventListener("input", e => { F.team_size = Math.max(2, +e.target.value || 2); syncFormat(); });
+  $("#fTeamCount").addEventListener("input", e => { F.team_count = Math.max(1, +e.target.value || 1); preview(); });
+  $("#fErado").addEventListener("input", e => { F.erado_n = Math.max(0, +e.target.value || 0); preview(); });
+  $("#fQuotaBase").addEventListener("input", e => { F.quota_base = Math.max(1, +e.target.value || 36); preview(); });
+  $("#fCarry").addEventListener("change", e => { F.skins_carry = e.target.checked; preview(); });
   $("#fHcp").addEventListener("change", e => { CH.add("handicap"); F.handicap = e.target.value; if(F.handicap==="none"){ F.basis = "gross"; CH.add("basis"); } syncFormat(); });
   $("#fS36Base").addEventListener("input", e => { F.s36_base = Math.max(1, +e.target.value || 36); preview(); });
   $("#fS36Reset").addEventListener("click", () => { F.s36 = { ...G.FORMAT_DEFAULT.s36 }; F.s36_base = 36; $("#fS36Base").value = 36; syncFormat(); });
@@ -1596,7 +1634,7 @@ function renderSetup(){
   $("#fSave").addEventListener("click", async () => {
     const m = $("#fMsg"); m.className = "msg";
     if(F.handicap === "peoria" && !F.peoria_holes.length){ m.className = "msg err"; m.textContent = "Pick the hidden Peoria holes first."; return; }
-    if(!["scoring","basis","handicap"].every(k => CH.has(k))){ m.className = "msg err"; m.textContent = "Choose a scoring format, gross or net, and a handicap source first."; return; }
+    if(!["scoring","team","basis","handicap"].every(k => CH.has(k))){ m.className = "msg err"; m.textContent = "Choose a scoring format, individual or team, gross or net, and a handicap source first."; return; }
     m.textContent = "Saving…";
     const patch = { format: { ...F, chosen: [...CH] }, handicap_method: F.handicap === "system36" ? "super36" : "registered" };
     const { error } = await supabaseClient.from("cities").update(patch).eq("id", c.id);
@@ -1617,12 +1655,12 @@ function renderSetup(){
 
   $("#ctFill").addEventListener("click", () => {
     const P18 = [4,4,3,5,4,4,3,4,5, 4,3,4,5,4,4,3,5,4], SI18 = [7,3,15,11,1,9,17,5,13, 8,16,2,12,6,10,18,14,4];
-    const n = draft.holes, order = SI18.slice(0, n).map((si, i) => [si, i]).sort((a,b) => a[0]-b[0]);
+    const n = draft.holes, order = Array.from({length:n}, (_, i) => [SI18[i % 18] + 18 * Math.floor(i / 18), i]).sort((a,b) => a[0]-b[0]);
     const siN = []; order.forEach(([, i], rank) => siN[i] = rank + 1);
     const Y = {3:175, 4:405, 5:540, 6:610};
     for(let h = 1; h <= n; h++){
       const r = rows.get(h) || {hole:h};
-      if(r.par == null) r.par = P18[h-1];
+      if(r.par == null) r.par = P18[(h-1) % 18];
       if(r.stroke_index == null) r.stroke_index = siN[h-1];
       r.yards = r.yards || {};
       draft.tees.forEach((t, i) => { if(r.yards[t.key] == null) r.yards[t.key] = Math.round((Y[r.par] + ((h*37) % 40) - 20) * Math.pow(0.94, i)); });
@@ -2394,11 +2432,30 @@ function drawReg(){
 }
 
 /* ---------- routing + shell ---------- */
+async function saveTeam(pid, team){
+  const p = S.players.find(x => x.id === pid); team = (team || "").trim() || null; if(!p || (p.team||null) === team) return;
+  const { error } = await supabaseClient.from("participants").update({ team }).eq("id", pid);
+  if(error){ toast(error.message); return; } p.team = team; toast(team ? `${p.full_name} → ${team}` : `${p.full_name} removed from team`);
+}
+document.addEventListener("change", e => { const i = e.target.closest?.(".teamin"); if(i) saveTeam(+i.dataset.tp, i.value); });
+async function makeTeams(){
+  if(S.pCity === "all"){ toast("Pick one tournament first"); return; }
+  const c = cityById(S.pCity), f = fmtOf(c), size = f.team_format !== "none" ? f.team_size : 2;
+  const ps = playersIn(c.id).slice();
+  const n = +prompt(`Split ${ps.length} players of ${c.name} into teams of how many players? (balanced by handicap; replaces current teams)`, size);
+  if(!n || n < 2) return;
+  ps.sort((a,b) => (effHcp(a) ?? 99) - (effHcp(b) ?? 99));
+  const k = Math.ceil(ps.length / n), teams = Array.from({length:k}, () => []);
+  ps.forEach((p,i) => { const row = Math.floor(i / k), col = row % 2 ? k - 1 - (i % k) : i % k; teams[col].push(p); });   // snake draft: strong + weak together
+  for(const [i, t] of teams.entries()){ const name = `Team ${i+1}`; const ids = t.map(p => p.id);
+    const { error } = await supabaseClient.from("participants").update({ team: name }).in("id", ids); if(error){ toast(error.message); return; } t.forEach(p => p.team = name); }
+  toast(`${k} teams of ${n} made, balanced by handicap`); fillParticipants();
+}
 function openPlayer(pid){
   const d = $("#plDialog"), L = legs(); if(!L.length){ toast("Create a tournament first"); return; }
   $("#plTn").innerHTML = L.map(c => `<option value="${c.id}">${esc(c.name)} · ${range(c)}</option>`).join("");
   $("#plTn").value = String(S.pCity !== "all" && S.pCity ? S.pCity : (L.find(c => c.status !== "completed") || L[0]).id);
-  ["plName","plEmail","plMobile","plClub","plHcp","plPw"].forEach(k => $("#"+k).value = ""); $("#plGender").value = ""; $("#plMsg").textContent = "";
+  ["plName","plEmail","plMobile","plClub","plHcp","plPw","plTeam"].forEach(k => $("#"+k).value = ""); $("#plGender").value = ""; $("#plMsg").textContent = "";
   $("#plPw").value = "Golf@" + String(Math.floor(1000 + Math.random()*9000));
   d.showModal(); $("#plName").focus();
 }
@@ -2411,7 +2468,7 @@ $("#plForm").addEventListener("submit", async e => {
     const hcp = $("#plHcp").value === "" ? null : +$("#plHcp").value;
     const row = { city_id: cid, full_name: $("#plName").value.trim(), email, mobile: $("#plMobile").value.trim() || null, home_club: $("#plClub").value.trim() || null,
       handicap_index: hcp, playing_handicap: hcp == null ? null : Math.max(0, Math.min(54, Math.round(hcp * 125 / 113))), gender: $("#plGender").value || null,
-      hcp_mode: cityById(cid).handicap_method === "super36" ? "super36" : "set", registered_at: new Date().toISOString() };
+      team: $("#plTeam").value.trim() || null, hcp_mode: cityById(cid).handicap_method === "super36" ? "super36" : "set", registered_at: new Date().toISOString() };
     const { data:p, error } = await supabaseClient.from("participants").insert(row).select().single(); if(error) throw error;
     S.players.push(p);
     const pw = $("#plPw").value.trim();
