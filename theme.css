@@ -1,0 +1,77 @@
+/* Theme: colours, background, fonts, sliding selectors. */
+@import url("https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,500;9..144,600&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap");
+
+:root{
+  --navy:#2F5532; --navy-2:#4E7D3F; --sunset:#E0894A; --sunset-2:#F2B27A; --cream:#FBF3E6; --fairway:#4E7B39;
+  --forest:#2F5532; --gold:#C9742F; --gold-soft:#FBE7D3; --olive:#4E7B39;
+  --serif:'Fraunces',Georgia,serif; --sans:'Plus Jakarta Sans',system-ui,-apple-system,Segoe UI,sans-serif;
+  --glass:rgba(255,252,246,.86); --glass-strong:rgba(255,252,246,.94); --ring:rgba(38,66,40,.10);
+}
+
+/* ---------- background ---------- */
+html{background:#e9e1d2}
+body{font-family:var(--sans);background:transparent!important;letter-spacing:-.005em}
+body::before{content:"";position:fixed;inset:0;z-index:-2;background:url("bg.jpg") center 35%/cover no-repeat}
+body::after{content:"";position:fixed;inset:0;z-index:-1;
+  background:linear-gradient(180deg,rgba(251,243,230,.55) 0%,rgba(251,243,230,.66) 35%,rgba(246,240,229,.78) 100%)}
+h1,h2,h3{font-family:var(--serif);letter-spacing:-.01em}
+
+/* frosted surfaces over the picture */
+header.top,.top{background:rgba(255,250,242,.82)!important;backdrop-filter:blur(14px) saturate(1.2);-webkit-backdrop-filter:blur(14px) saturate(1.2);border-bottom:1px solid var(--ring)!important}
+.panel,.mcard,.tablewrap,.kpi,.qcard,.stop,.bars,.card,.ckpanel,.empty,.method>div,.banner,.sheet,.box,.lb,.hcard,.auth-card,.login-card,dialog.ckdlg,dialog{
+  background:var(--glass)!important;backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);box-shadow:0 10px 30px -18px rgba(38,66,40,.45),0 1px 0 rgba(255,255,255,.6) inset}
+dialog{background:var(--glass-strong)!important}
+.mcard.info,.method .info{background:var(--glass)!important}
+table thead th,.tablewrap thead th{background:var(--navy)!important;color:#fff!important}
+.hr{background:linear-gradient(90deg,var(--sunset),transparent)!important;height:2px!important;border:0!important}
+
+/* ---------- buttons ---------- */
+.btn{font-family:var(--sans);font-weight:600;letter-spacing:.005em;border-radius:999px!important;padding:10px 18px;transition:transform .12s ease,box-shadow .2s ease,background .2s ease,color .2s ease,border-color .2s ease}
+.btn:hover:not(:disabled){transform:translateY(-1px)}
+.btn:active:not(:disabled){transform:translateY(0) scale(.98)}
+.btn:disabled{opacity:.45;cursor:not-allowed}
+.btn-primary{background:linear-gradient(180deg,var(--navy-2),var(--navy))!important;color:#fff!important;border:0!important;box-shadow:0 6px 16px -8px rgba(38,66,40,.8)}
+.btn-primary:hover:not(:disabled){box-shadow:0 10px 22px -10px rgba(38,66,40,.9)}
+.btn-ghost{background:rgba(255,255,255,.72)!important;color:var(--navy)!important;border:1px solid rgba(38,66,40,.14)!important}
+.btn-ghost:hover:not(:disabled){background:#fff!important;border-color:rgba(38,66,40,.28)!important;box-shadow:0 6px 14px -10px rgba(38,66,40,.6)}
+.btn-accent{background:linear-gradient(180deg,var(--sunset-2),var(--sunset))!important;color:#2a1a0c!important;border:0!important}
+a{color:var(--navy)}
+
+/* ---------- sliding selectors (tabs, city chips, toggles) ---------- */
+.slider{position:relative!important;isolation:isolate;display:inline-flex!important;flex-wrap:wrap;gap:2px!important;padding:4px!important;
+  background:rgba(255,255,255,.62);border:1px solid rgba(38,66,40,.12);border-radius:999px;box-shadow:0 1px 2px rgba(38,66,40,.06) inset}
+.slider.wrap{border-radius:18px}
+.slider>*{position:relative;z-index:1;background:transparent!important;border-color:transparent!important;box-shadow:none!important;
+  border-radius:999px!important;transition:color .28s ease}
+.slider>*:hover{color:var(--navy)!important}
+.slider>.on,.slider>[aria-current="page"],.slider>[aria-pressed="true"],.slider>[aria-selected="true"],.slider>[aria-checked="true"]{color:#fff!important}
+.slider>.on *,.slider>[aria-checked="true"] *{color:#fff!important}
+.slider>.on .ct{background:rgba(255,255,255,.18)!important;color:#fff!important}
+.slider>.seg-ind{position:absolute!important;z-index:0;left:0;top:0;width:0;height:0;pointer-events:none;border-radius:999px!important;
+  background:linear-gradient(180deg,var(--navy-2),var(--navy))!important;box-shadow:0 6px 16px -8px rgba(38,66,40,.85),inset 0 -2px 0 var(--sunset)!important;
+  transition:left .38s cubic-bezier(.3,1.25,.4,1),top .38s cubic-bezier(.3,1.25,.4,1),width .38s cubic-bezier(.3,1.25,.4,1),height .38s cubic-bezier(.3,1.25,.4,1),opacity .2s}
+.slider>.seg-ind.noanim{transition:none}
+.slider input{background:#fff;border-radius:999px}
+nav.tabs.slider{padding:4px!important}
+nav.tabs.slider a{padding:8px 16px!important}
+.phases.slider,.phases.slider>*{border-radius:16px!important}
+.phases.slider>.seg-ind{border-radius:14px!important}
+.mtog.slider{padding:3px!important;overflow:visible!important}
+.mtog.slider button{padding:5px 10px!important}
+
+/* ---------- grouped toolbars ---------- */
+.tgroups{display:flex;flex-wrap:wrap;gap:12px;align-items:stretch;margin:2px 0 14px}
+.tgroup{display:flex;flex-wrap:wrap;gap:8px;align-items:center;padding:8px 10px 10px;border-radius:18px;background:rgba(255,255,255,.55);border:1px solid rgba(38,66,40,.10);backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px)}
+.tgroup .tg-l{flex:1 0 100%;font-size:10.5px;font-weight:800;letter-spacing:.14em;text-transform:uppercase;color:var(--gold);padding:0 6px}
+.tgroup .btn{padding:8px 15px;font-size:13px}
+.tgroup.check{border-color:rgba(224,137,74,.35);background:linear-gradient(180deg,rgba(251,231,211,.7),rgba(255,255,255,.55))}
+.tgroup.export{margin-left:auto}
+.toolbar .chips{margin-bottom:0}
+@media (max-width:760px){.tgroup{flex:1 1 100%}.tgroup.export{margin-left:0}.tgroup .btn{flex:1}}
+
+/* small polish */
+.pill,.ccp{border-radius:999px!important}
+.chip .ct{border-radius:999px}
+::selection{background:var(--sunset-2);color:var(--navy)}
+@media (prefers-reduced-motion:reduce){.slider>.seg-ind,.btn{transition:none!important}}
+.roles.slider{display:flex!important;width:100%}.roles.slider>button{flex:1}
