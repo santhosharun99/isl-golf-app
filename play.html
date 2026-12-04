@@ -207,7 +207,7 @@ main{padding:18px 18px calc(110px + env(safe-area-inset-bottom))!important}
 .lbh small{display:block;margin-top:2px;font-size:12px}
 .refresh{width:40px;height:40px;padding:0!important;border-radius:50%!important;display:grid;place-items:center;flex:none}
 .refresh svg{width:18px;height:18px}
-.mehero{display:grid;grid-template-columns:1.3fr 1fr 1fr;gap:10px;margin:0 0 16px;padding:16px;border-radius:20px;color:#fff;
+.mehero{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:0 0 16px;padding:16px;border-radius:20px;color:#fff;
   background:linear-gradient(135deg,var(--navy-2,#4E7D3F),var(--navy,#2F5532));box-shadow:0 14px 30px -16px rgba(38,66,40,.8)}
 .mehero span{display:block;font-size:10.5px;letter-spacing:.12em;text-transform:uppercase;opacity:.75;font-weight:700}
 .mehero b{display:block;font-family:var(--serif);font-size:30px;font-weight:500;line-height:1.1;margin-top:4px}
@@ -419,7 +419,7 @@ function renderSetHandicap(){
 }
 function renderStats(sc, FN = F, HC = false){
   const rd = sc.rounds[R-1], multi = !HC && city.rounds_count > 1, n = holes.length;
-  const tp = v => v === 0 ? "E" : v > 0 ? `+${v}` : `${v}`;
+  const tp = v => v === 0 ? "Even" : v > 0 ? `+${v}` : `${v}`;
   $("#stats").innerHTML = `<div class="stat"><b class="num">${rd.played}/${n}</b><span>${multi ? `Round ${R} holes` : "Holes played"}</span></div>
     <div class="stat"><b class="num">${rd.played ? rd.gross : "–"}</b><span>${multi ? `Round ${R} gross` : "Gross"}</span></div>
     <div class="stat"><b class="num">${rd.played ? tp(rd.toPar) : "–"}</b><span>${multi ? `Round ${R} to par` : "To par"}</span></div>
@@ -498,15 +498,15 @@ function renderLeaderboard(){
   const net = F.scoring === "stroke" && F.basis === "net" && F.handicap !== "none";
   $("#v-leaderboard").innerHTML = `
     <div class="lbh"><div><h2>Leaderboard</h2><small>${esc(G.LABELS.scoring[F.scoring])} · ${holes.length} holes${city.rounds_count>1?` × ${city.rounds_count}`:""} · ${started.length}/${rows.length} on course</small></div><button class="refresh" id="rf" aria-label="Refresh" title="Updated ${hhmm}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 11a8 8 0 1 0-2.3 5.7M20 4v7h-7" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/></svg></button></div>
-    ${(() => { const me = rows.find(r => r.is_me); if(!me) return ""; return `<div class="mehero"><div class="mh-pos"><span>Your position${K ? ` · ${esc(K.name)}` : ""}</span><b>${me.pos ? (me.tie?"T":"") + me.pos : "–"}</b><small>of ${rows.length}</small></div><div class="mh-stat"><span>${esc(G.metricLabel(F))}</span><b>${G.fmtMetric(F, me.sc)}</b></div><div class="mh-stat"><span>Thru</span><b>${me.sc.complete?"F":me.sc.played||"–"}</b></div></div>`; })()}
+    ${(() => { const me = rows.find(r => r.is_me); if(!me) return ""; return `<div class="mehero"><div class="mh-pos"><span>Your position${K ? ` · ${esc(K.name)}` : ""}</span><b>${me.pos ? (me.tie?"T":"") + me.pos : "–"}</b><small>of ${rows.length}</small></div><div class="mh-stat"><span>${esc(G.metricLabel(F))}</span><b>${G.fmtMetric(F, me.sc)}</b></div></div>`; })()}
     ${catTabs}${dayTabs}
     ${field.restricted ? `<div class="banner closed">The organisers have hidden the full leaderboard ${F.lb_visibility==="final"?"until the event is completed":"for this event"}. You can still see your own position below.</div>` : ""}
-    <table class="lb"><thead><tr><th style="text-align:left">#</th><th>Player</th><th class="hide">HCP</th><th>Thru</th><th class="hide">Gross</th><th>${esc(G.metricLabel(F))}</th></tr></thead><tbody>
+    <table class="lb"><thead><tr><th style="text-align:left">#</th><th>Player</th><th class="hide">HCP</th><th class="hide">Gross</th><th>${esc(G.metricLabel(F))}</th></tr></thead><tbody>
     ${rows.map((r,i) => { const q = !field.restricted && r.sc.complete && done.indexOf(r) > -1 && done.indexOf(r) < F.qualifiers;
       return `<tr class="${q?"q":""} ${r.is_me?"me":""} ${r.sc.played?"":"ns"}"><td class="pos num">${r.pos ? (r.tie?"T":"") + r.pos : "–"}</td><td><span class="nm">${esc(r.full_name)}</span><span class="cl">${esc(r.home_club)}</span></td>
-      <td class="hide num">${F.handicap==="none"?0:r.sc.played?(r.sc.hcpKnown?r.sc.hcp:"~"+r.sc.hcp):(F.handicap==="admin"?(r.playing_handicap??"–"):"–")}</td><td class="num">${r.sc.complete?"F":r.sc.played?(city.rounds_count>1?`${r.sc.played}/${r.sc.total}`:r.sc.played):"–"}</td><td class="hide num">${r.sc.played?r.sc.gross:"–"}</td><td class="num net">${G.fmtMetric(F, r.sc)}</td></tr>`; }).join("")}
+      <td class="hide num">${F.handicap==="none"?0:r.sc.played?(r.sc.hcpKnown?r.sc.hcp:"~"+r.sc.hcp):(F.handicap==="admin"?(r.playing_handicap??"–"):"–")}</td><td class="hide num">${r.sc.played?r.sc.gross:"–"}</td><td class="num net">${G.fmtMetric(F, r.sc)}</td></tr>`; }).join("")}
     </tbody></table>
-    <p class="legend">${F.scoring==="stroke" ? (net ? "Ranked on net to par for the holes played." : "Ranked on strokes to par for the holes played.") : "Ranked on points for the holes played."} Thru F = finished. ~ = handicap still being worked out. ${field.restricted||!F.qualifiers?"":`Shaded: top ${F.qualifiers} finished cards make the cut.`} Updates every 30 seconds · last ${hhmm}.</p>`;
+    <p class="legend">${F.scoring==="stroke" ? (net ? "Ranked on net to par for the holes played." : "Ranked on strokes to par for the holes played.") : "Ranked on points for the holes played."} ~ = handicap still being worked out. ${field.restricted||!F.qualifiers?"":`Shaded: top ${F.qualifiers} finished cards make the cut.`} Updates every 30 seconds · last ${hhmm}.</p>`;
   $("#rf").addEventListener("click", async () => { await loadField(); renderLeaderboard(); });
   document.querySelectorAll(".cattabs button").forEach(b => b.addEventListener("click", () => { LBCAT = b.dataset.cat; renderLeaderboard(); }));
   document.querySelectorAll(".daytabs button").forEach(b => b.addEventListener("click", () => { LBDAY = b.dataset.day; renderLeaderboard(); }));

@@ -353,8 +353,8 @@ export function fmtMetric(fmt, sc) {
   if (!sc.played) return "–";
   if (fmt.scoring === "skins") return `${sc.metric} skin${sc.metric === 1 ? "" : "s"}`;
   if (fmt.scoring === "quota") { const v = sc.metric; return v === 0 ? "0" : v > 0 ? `+${v}` : `${v}`; }
-  if (fmt.scoring === "eclectic" || fmt.scoring === "erado" || (fmt.team_format && fmt.team_format !== "none" && !ONE_BALL.has(fmt.team_format) && fmt.scoring === "stroke")) { const v = Math.round(sc.metric * 10) / 10; return v === 0 ? "E" : v > 0 ? `+${v}` : `${v}`; }
-  if (fmt.scoring === "stroke") { const v = sc.metric; return v === 0 ? "E" : v > 0 ? `+${v}` : `${v}`; }
+  if (fmt.scoring === "eclectic" || fmt.scoring === "erado" || (fmt.team_format && fmt.team_format !== "none" && !ONE_BALL.has(fmt.team_format) && fmt.scoring === "stroke")) { const v = Math.round(sc.metric * 10) / 10; return v === 0 ? "Even" : v > 0 ? `+${v}` : `${v}`; }
+  if (fmt.scoring === "stroke") { const v = sc.metric; return v === 0 ? "Even" : v > 0 ? `+${v}` : `${v}`; }
   if (fmt.scoring === "parbogey") { const v = sc.metric; return v === 0 ? "AS" : v > 0 ? `${v} up` : `${-v} down`; }
   return `${sc.metric} pts`;
 }

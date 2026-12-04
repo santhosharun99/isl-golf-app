@@ -1407,7 +1407,7 @@ function nineTable(label, holes, card){
   return `<div class="c9"><table class="card9"><thead><tr><th>Hole</th>${holes.map(h => `<th>${h.hole}</th>`).join("")}<th class="tot">${label}</th></tr></thead><tbody>
     <tr class="par"><td>Par</td>${holes.map(h => `<td>${h.par}</td>`).join("")}<td class="tot">${par}</td></tr>
     <tr class="si"><td>SI</td>${holes.map(h => `<td>${h.stroke_index}</td>`).join("")}<td class="tot"></td></tr>
-    <tr class="score"><td>Score</td>${holes.map(h => `<td>${mark(card.get(h.hole), h.par)}</td>`).join("")}<td class="tot">${tot}<small>${toPar===0?"E":toPar>0?"+"+toPar:toPar}</small></td></tr>
+    <tr class="score"><td>Score</td>${holes.map(h => `<td>${mark(card.get(h.hole), h.par)}</td>`).join("")}<td class="tot">${tot}<small>${toPar===0?"Even":toPar>0?"+"+toPar:toPar}</small></td></tr>
   </tbody></table></div>`;
 }
 async function openCard(pid){
@@ -1423,7 +1423,7 @@ async function openCard(pid){
       return `<div class="c9"><table class="card9"><thead><tr><th>Hole</th>${hs.map(h => `<th>${h.hole}</th>`).join("")}<th class="tot">${label}</th></tr></thead><tbody>
         <tr class="par"><td>Par</td>${hs.map(h => `<td>${h.par}</td>`).join("")}<td class="tot">${par}</td></tr>
         <tr class="si"><td>SI</td>${hs.map(h => `<td>${h.si}${h.rec>0?`<sup style="color:var(--teal)">${"•".repeat(Math.min(h.rec,3))}</sup>`:""}</td>`).join("")}<td class="tot"></td></tr>
-        <tr class="score"><td>Score</td>${hs.map(h => `<td>${h.strokes ? mark(h.strokes, h.par) : '<span class="muted">–</span>'}</td>`).join("")}<td class="tot">${tot||"–"}<small>${tot?(tp===0?"E":tp>0?"+"+tp:tp):""}</small></td></tr>
+        <tr class="score"><td>Score</td>${hs.map(h => `<td>${h.strokes ? mark(h.strokes, h.par) : '<span class="muted">–</span>'}</td>`).join("")}<td class="tot">${tot||"–"}<small>${tot?(tp===0?"Even":tp>0?"+"+tp:tp):""}</small></td></tr>
         ${pts ? `<tr class="si"><td>${f.scoring==="parbogey"?"+/−":"Pts"}</td>${hs.map(h => `<td>${h.strokes ? h.metric : ""}</td>`).join("")}<td class="tot">${sum(h => h.strokes ? h.metric : 0)}</td></tr>` : ""}
         ${f.handicap==="system36" ? `<tr class="si"><td>S36</td>${hs.map(h => `<td>${h.strokes ? h.s36 : ""}</td>`).join("")}<td class="tot">${sum(h => h.strokes ? h.s36 : 0)}</td></tr>` : ""}
       </tbody></table></div>`;
