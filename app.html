@@ -884,7 +884,7 @@ function renderScores(){
     ${nDays(c) > 1 ? `<div class="seg dayseg" id="sDays"><button type="button" data-d="all" class="${S.sDay==="all"?"on":""}">All days</button>${Array.from({length: nDays(c)}, (_, i) => `<button type="button" data-d="${i+1}" class="${+S.sDay===i+1?"on":""}">Day ${i+1} · ${dayDate(c, i+1)}</button>`).join("")}</div>` : ""}
       <div class="tgroups">
         <div class="tgroup"><span class="tg-l">General</span><button class="btn btn-ghost" id="sRefresh">Refresh</button></div>
-        <div class="tgroup check"><span class="tg-l">Paper card checks</span><button class="btn ${OCR.on ? "btn-primary" : "btn-ghost"} rdsw" id="sOcrOn" aria-pressed="${OCR.on}" title="Read paper cards automatically with the card reader on this laptop"><span class="dot"></span>Card reader: ${OCR.on ? "On" : "Off"}</button><button class="btn btn-ghost" id="sOcrSet" title="Card reader settings" aria-label="Card reader settings">⚙</button><button class="btn btn-ghost" id="sCsvCheck">Cross-check CSV</button></div>
+        <div class="tgroup check"><span class="tg-l">Paper card checks</span><button class="btn ${OCR.on ? "btn-primary" : "btn-ghost"} rdsw" id="sOcrOn" aria-pressed="${OCR.on}" title="Read paper cards automatically with NVIDIA's online card reader"><span class="dot"></span>Card reader: ${OCR.on ? "On" : "Off"}</button><button class="btn btn-ghost" id="sOcrSet" title="Card reader settings" aria-label="Card reader settings">⚙</button><button class="btn btn-ghost" id="sCsvCheck">Cross-check CSV</button></div>
         <div class="tgroup export"><span class="tg-l">Export</span><button class="btn btn-ghost" id="sCsv" ${rows.length?"":"disabled"}>Export CSV · ${esc(c.name)}</button><button class="btn btn-primary" id="sCsvAll">Export CSV · all tournaments</button></div>
       </div>
     <div class="method">
@@ -917,10 +917,10 @@ function renderScores(){
   $("#sOcrSet").addEventListener("click", openOcrSettings);
   $("#sOcrOn").addEventListener("click", async () => {
     if(OCR.on){ OCR.on = false; renderScores(); toast("Card reader off: cards will be typed in by hand"); return; }
-    OCR.on = true; renderScores(); toast("Starting the card reader on this laptop…");
+    OCR.on = true; renderScores(); toast("Checking the card reader…");
     const r = await ensureReader(true);
     if(r.ok) toast("Card reader is on and ready");
-    if(!r.ok){ OCR.on = false; renderScores(); openReaderHelp(r.why, () => { renderScores(); toast("Card reader is on and ready"); }); }
+    if(!r.ok){ OCR.on = false; renderScores(); toast("Card reader unavailable: " + r.why); }
   });
   if(!S.cc.has(c.id)) loadChecks(c.id).then(() => { if(S.sCity === c.id && document.querySelector("#v-scores .h-row")) renderScores(); });
   $("#sCsv").addEventListener("click", () => exportCSV([c]));
@@ -955,14 +955,21 @@ function ccBanner(cid){
 }
 const OCR = {
   get url(){ try{ return localStorage.getItem("isl.ocr.url") || "http://localhost:11434"; }catch{ return "http://localhost:11434"; } },
-  get model(){ try{ return localStorage.getItem("isl.ocr.model") || "qwen2.5vl:7b"; }catch{ return "qwen2.5vl:7b"; } },
+  get model(){ return "NVIDIA Nemotron"; },
   set(u, m){ try{ localStorage.setItem("isl.ocr.url", u); localStorage.setItem("isl.ocr.model", m); }catch{} },
-  get on(){ try{ return localStorage.getItem("isl.ocr.on") === "1"; }catch{ return false; } },
+  get on(){ try{ return localStorage.getItem("isl.ocr.on") !== "0"; }catch{ return true; } },
   set on(v){ try{ localStorage.setItem("isl.ocr.on", v ? "1" : "0"); }catch{} }
 };
 const LOCAL_READER = "http://localhost:11434";
-function launchReader(){ const a = document.createElement("a"); a.href = "igc-reader://start"; a.rel = "noopener"; document.body.appendChild(a); a.click(); a.remove(); }
-async function ensureReader(launch){
+function launchReader(){} function launchReaderLocal(){ const a = document.createElement("a"); a.href = "igc-reader://start"; a.rel = "noopener"; document.body.appendChild(a); a.click(); a.remove(); }
+async function nvRead(prompt, dataUrl){
+  const { data, error } = await supabaseClient.functions.invoke("cardread", { body: { prompt, image: dataUrl } });
+  if(error){ let m = error.message; try{ m = (await error.context.json()).error || m; }catch{} throw new Error(m); }
+  if(data?.error) throw new Error(data.error);
+  return String(data?.content || "");
+}
+async function ensureReader(){ return ocrPing(); }
+async function ensureReaderLocal(launch){
   let r = await ocrPing(); if(r.ok) return r;
   // Not reachable: start the reader on this laptop
   if(OCR.url !== LOCAL_READER){ const keep = OCR.url; OCR.set(LOCAL_READER, OCR.model); r = await ocrPing(); if(r.ok) return r; OCR.set(keep, OCR.model); }
@@ -1012,6 +1019,12 @@ function openReaderHelp(why, onLive, force){
   } else go();
 }
 async function ocrPing(){
+  try{ const { data, error } = await supabaseClient.functions.invoke("cardread", { body: { ping: true } });
+    if(error){ let m = error.message; try{ m = (await error.context.json()).error || m; }catch{} return { ok:false, why:m }; }
+    return data?.ok ? { ok:true } : { ok:false, why: data?.error || "card reader unavailable" };
+  }catch(e){ return { ok:false, why:"can't reach the card reader service" }; }
+}
+async function ocrPingLocal(){
   try{ const r = await fetch(OCR.url + "/api/tags", { signal: AbortSignal.timeout(4000) }); if(!r.ok) return { ok:false, why:`reader answered ${r.status}` };
     const j = await r.json(); const names = (j.models || []).map(m => m.name);
     return names.some(n => n === OCR.model || n.startsWith(OCR.model)) ? { ok:true, names } : { ok:false, why:`model ${OCR.model} isn't downloaded`, names };
@@ -1027,19 +1040,13 @@ launchctl setenv OLLAMA_ORIGINS "${esc(origin)}"</pre>
 }
 function openOcrSettings(){
   const box = $("#ocBody");
-  box.innerHTML = `<div class="ckdlg-title">Card reader settings</div>
-    <p class="ckdlg-intro">Reads paper scorecards with a free AI model running on this computer (Ollama). Nothing is uploaded.</p>
-    <label class="fld">Reader address<input id="ocUrl" value="${esc(OCR.url)}"></label>
-    <label class="fld">Vision model<input id="ocModel" value="${esc(OCR.model)}" list="ocModels"></label>
-    <datalist id="ocModels"><option value="qwen2.5vl:7b"><option value="qwen2.5vl:3b"><option value="qwen3-vl:8b"></datalist>
+  box.innerHTML = `<div class="ckdlg-title">Card reader</div>
+    <p class="ckdlg-intro">Paper cards are read online by NVIDIA's Nemotron vision model, through this app's secure server. Works on any phone or laptop; nothing to install.</p>
     <div id="ocStat" class="ccstatus info">Checking…</div>
-    <p style="margin:10px 0 4px"><button class="btn btn-ghost" id="ocSetup">Set up a laptop (download installer)</button></p>
-    <p style="font-size:13px;margin:6px 0"><a href="docs/card-reader-setup.pdf" target="_blank" rel="noopener">Setup guide (PDF)</a> · <a href="docs/start-card-reader-mac.zip" download>Start script (Mac)</a> · <a href="docs/start-card-reader.bat" download>Start script (Windows)</a></p>
-    <div class="ckdlg-actions"><button class="btn btn-primary" id="ocSave">Save &amp; test</button><button class="btn btn-ghost" id="ocClose">Close</button></div>`;
-  const test = async () => { const r = await ocrPing(); $("#ocStat").outerHTML = r.ok ? `<div id="ocStat" class="ccstatus ok">Connected · ${esc(OCR.model)} is ready.</div>` : `<div id="ocStat">${ocrHelp(r.why)}</div>`; };
-  $("#ocSave").onclick = () => { OCR.set($("#ocUrl").value.trim().replace(/\/$/,""), $("#ocModel").value.trim()); test(); };
+    <div class="ckdlg-actions"><button class="btn btn-primary" id="ocSave">Test again</button><button class="btn btn-ghost" id="ocClose">Close</button></div>`;
+  const test = async () => { $("#ocStat").outerHTML = `<div id="ocStat" class="ccstatus info">Checking…</div>`; const r = await ocrPing(); $("#ocStat").outerHTML = r.ok ? `<div id="ocStat" class="ccstatus ok">✓ Connected · NVIDIA Nemotron is ready.</div>` : `<div id="ocStat" class="ccstatus bad"><b>Card reader not available:</b> ${esc(r.why)}. You can still type cards in by hand.</div>`; };
+  $("#ocSave").onclick = test;
   $("#ocClose").onclick = () => $("#ocDialog").close();
-  $("#ocSetup").onclick = () => openReaderHelp("Set up the card reader on this laptop", () => renderScores(), true);
   $("#ocDialog").showModal(); test();
 }
 async function shrinkImage(file, max = 1600){
@@ -1060,11 +1067,7 @@ function parseScores(txt, n){
 async function ocrRead(dataUrl, p, c, holes){
   const n = holes.length, par = holes.map(h => h.par).join(", ");
   const prompt = `This is a photo of a handwritten golf scorecard. Find the row for the player named "${p.full_name}" (it may be written as initials or a short name; if there is only one player row, use it). Read the strokes written for holes 1 to ${n}, in hole order. The course par for holes 1-${n} is: ${par}. Ignore printed rows (HOLE, PAR, INDEX, YARDS), totals (OUT, IN, TOT) and other players. Return ONLY JSON like {"name":"<name as written>","scores":[${Array.from({length:n},()=>"<int>").join(",")}]} with exactly ${n} integers; use null for a box you cannot read. Do not explain.`;
-  const r = await fetch(OCR.url + "/api/chat", { method: "POST", headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ model: OCR.model, stream: false, format: "json", options: { temperature: 0, num_predict: 300 }, think: false,
-      messages: [{ role: "user", content: prompt, images: [dataUrl.split(",")[1]] }] }) });
-  if(!r.ok) throw new Error(`card reader answered ${r.status}`);
-  const j = await r.json(); return parseScores(j.message?.content || "", n);
+  return parseScores(await nvRead(prompt, dataUrl), n);
 }
 function enteredFor(pid, cid, round, holes){ const card = S.ev.get(cid)?.cards.get(pid) || new Map(); return holes.map(h => card.get(`${round}-${h.hole}`) ?? null); }
 const CC = {};
@@ -1126,32 +1129,31 @@ function drawCheckStart(){
         <button class="btn btn-ghost" id="ccManual">Type the card in by hand</button></div>
       <p class="muted" style="margin:0;font-size:12.5px">or drop a photo here</p>
     </div>
-    <div class="ccnote" id="ccNote"><b>Card photos are read by the card reader on this laptop.</b>
-      Uploading a photo starts it automatically on any laptop where it has been installed once (Ollama + the card reader installer). On a phone, or a laptop without it, type the card in by hand.
+    <div class="ccnote" id="ccNote"><b>Card photos are read online by NVIDIA's Nemotron model</b>, on any phone or laptop. If it can't read a row, type the scores in by hand.
       <span id="ccNoteStat" class="muted">Checking the reader…</span>
-      <div class="row" style="margin-top:8px;display:flex;gap:8px;flex-wrap:wrap"><a class="btn btn-ghost" href="docs/card-reader-setup.pdf" target="_blank" rel="noopener">Setup guide (PDF)</a><a class="btn btn-ghost" href="docs/install-card-reader-mac.zip" download>Installer · Mac</a><a class="btn btn-ghost" href="docs/install-card-reader-windows.bat" download>Installer · Windows</a><button class="btn btn-ghost" id="ccSettings">Card reader settings</button></div></div>
+      <div class="row" style="margin-top:8px;display:flex;gap:8px;flex-wrap:wrap"><button class="btn btn-ghost" id="ccSettings">Card reader status</button></div></div>
     <div class="ckdlg-actions"><button class="btn btn-ghost" id="ccCancel">Close</button></div>`;
   $("#ccRound")?.addEventListener("change", e => { CC.round = +e.target.value; });
   $("#ccCancel").onclick = () => $("#ccDialog").close();
   $("#ccSettings").onclick = () => { $("#ccDialog").close(); openOcrSettings(); };
-  ocrPing().then(r => { CC.readerOk = r.ok; const el = $("#ccNoteStat"); if(el) el.innerHTML = r.ok ? `<b style="color:#1f6b3d">✓ Reader connected</b> (${esc(OCR.url)}).` : `<b style="color:#b42318">✗ Reader not reachable</b>: ${esc(r.why)}.`; });
+  ocrPing().then(r => { CC.readerOk = r.ok; const el = $("#ccNoteStat"); if(el) el.innerHTML = r.ok ? `<b style="color:#1f6b3d">✓ Reader connected</b>.` : `<b style="color:#b42318">✗ Reader not reachable</b>: ${esc(r.why)}.`; });
   $("#ccManual").onclick = () => { CC.read = CC.holes.map(() => null); CC.manual = true; drawCompare(); };
   $("#ccResume")?.addEventListener("click", async () => { CC.read = (CC.prior.read_scores || []).slice(); CC.manual = CC.prior.source !== "photo"; await loadSavedPhoto(); drawCompare(); });
   $("#ccPhotoView")?.addEventListener("click", async () => { const u = await signedPhoto(CC.prior.image_path); if(u) window.open(u, "_blank", "noopener"); });
-  const take = f => { if(!f) return; if(!CC.readerOk && OCR.url === LOCAL_READER) launchReader(); runRead(f); };
+  const take = f => { if(!f) return; runRead(f); };
   $("#ccCam").onchange = e => take(e.target.files[0]); $("#ccFile").onchange = e => take(e.target.files[0]);
   const d = $("#ccDrop"); d.ondragover = e => { e.preventDefault(); d.style.borderColor = "#1f3d2b"; }; d.ondragleave = () => d.style.borderColor = "";
   d.ondrop = e => { e.preventDefault(); take(e.dataTransfer.files[0]); };
 }
 async function runRead(file){
   CC.manual = false; CC.imagePath = null;
-  $("#ccBody").innerHTML = `<div class="ccstatus info" id="ccMsg">Preparing the photo…</div><div class="ccprog" style="margin-top:10px"><i id="ccBar"></i></div><p class="muted" style="font-size:12.5px">The first card can take up to a minute while the model loads; later cards are quicker.</p>`;
+  $("#ccBody").innerHTML = `<div class="ccstatus info" id="ccMsg">Preparing the photo…</div><div class="ccprog" style="margin-top:10px"><i id="ccBar"></i></div><p class="muted" style="font-size:12.5px">Each row takes about 10–30 seconds.</p>`;
   try{
     CC.img = await shrinkImage(file); $("#ccBar").style.width = "15%";
-    $("#ccMsg").textContent = "Starting the card reader on this laptop…";
+    $("#ccMsg").textContent = "Connecting to the card reader…";
     const ping = await ensureReader(true);
     if(ping.ok && !OCR.on){ OCR.on = true; }
-    if(!ping.ok){ CC.read = CC.holes.map(() => null); CC.manual = true; drawCompare(`<div class="ccstatus bad"><b>The card reader didn't start on this laptop</b> (${esc(ping.why)}). Type the scores from the photo below, or <a href="#" id="ccHelp">set up the card reader</a>.</div>`); $("#ccHelp")?.addEventListener("click", e => { e.preventDefault(); openReaderHelp(ping.why); }); return; }
+    if(!ping.ok){ CC.read = CC.holes.map(() => null); CC.manual = true; drawCompare(`<div class="ccstatus bad"><b>The card reader isn't available</b> (${esc(ping.why)}). Type the scores from the photo below.</div>`); return; }
     drawPickRow();
   }catch(e){ CC.read = CC.holes.map(() => null); CC.manual = true; drawCompare(`<div class="ccstatus bad">Couldn't read the card: ${esc(e.message)}. Type the scores from the photo.</div>`); }
 }
@@ -1174,7 +1176,7 @@ async function cropStrip(src, fy, half = 0.045){
 }
 async function readRowAt(fy){
   CC.rowY = fy;
-  $("#ccBody").innerHTML = `<div class="ccstatus info" id="ccMsg">Reading that row with ${esc(OCR.model)}…</div><div class="ccprog" style="margin-top:10px"><i id="ccBar" style="width:20%"></i></div><p class="muted" style="font-size:12.5px">Usually 5–20 seconds; the first card after starting the reader can take up to a minute.</p>`;
+  $("#ccBody").innerHTML = `<div class="ccstatus info" id="ccMsg">Reading that row with ${esc(OCR.model)}…</div><div class="ccprog" style="margin-top:10px"><i id="ccBar" style="width:20%"></i></div><p class="muted" style="font-size:12.5px">Usually 10–30 seconds per row.</p>`;
   const tick = setInterval(() => { const b = $("#ccBar"); if(b) b.style.width = Math.min(92, parseFloat(b.style.width) + 5) + "%"; }, 1200);
   try{
     const n = CC.holes.length, nines = n > 9 ? [9, n - 9] : [n];
@@ -1199,11 +1201,8 @@ async function ocrReadStrip(dataUrl, n){
   const prompt = nine
     ? "This is one row cut from a golf scorecard. It shows a player's name and then one handwritten digit in each hole box: 9 boxes, then an OUT box, then 9 more boxes, then IN/TOTAL boxes. Write the name, then the 9 front-nine digits separated by spaces, then the 9 back-nine digits separated by spaces. Format exactly: NAME | d d d d d d d d d | d d d d d d d d d"
     : `This is one row cut from a golf scorecard. It shows a player's name and then one handwritten digit in each of ${n} hole boxes, then a TOTAL box. Write the name, then the ${n} hole digits separated by spaces. Format exactly: NAME | ${Array(n).fill("d").join(" ")}`;
-  const r = await fetch(OCR.url + "/api/chat", { method: "POST", headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ model: OCR.model, stream: false, options: { temperature: 0, num_predict: 200 }, think: false,
-      messages: [{ role: "user", content: prompt, images: [dataUrl.split(",")[1]] }] }) });
-  if(!r.ok) throw new Error(`card reader answered ${r.status}`);
-  const txt = ((await r.json()).message?.content || "").replace(/```\w*/g, "").trim();
+  let txt = (await nvRead(prompt, dataUrl)).replace(/```\w*/g, "").trim();
+  txt = txt.split("\n").filter(l => l.includes("|")).pop() || txt;
   const parts = txt.split("|").map(x => x.trim());
   const digits = t => (t.match(/\d+|\?/g) || []).flatMap(x => x === "?" ? [null] : (x.length > 1 && x.length <= 2 && +x <= 15 ? [+x] : x.split("").map(Number))).map(v => v == null || v < 1 ? null : v);
   const groups = nine && parts.length >= 3 ? [digits(parts[1]), digits(parts[2])] : [digits(parts.slice(1).join(" "))];
