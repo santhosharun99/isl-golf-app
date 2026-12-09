@@ -26,13 +26,15 @@ Deno.serve(async (req) => {
       const r = await fetch("https://integrate.api.nvidia.com/v1/chat/completions", {
         method: "POST",
         headers: { Authorization: "Bearer " + key, "Content-Type": "application/json", Accept: "application/json" },
-        body: JSON.stringify({ model: MODEL, temperature: 0, max_tokens: 2048,
+        body: JSON.stringify({ model: MODEL, temperature: 0, max_tokens: i === 0 ? 1024 : 8192,
+          ...(i === 0 ? { chat_template_kwargs: { enable_thinking: false } } : {}),
           messages: [{ role: "user", content: [{ type: "text", text: prompt }, { type: "image_url", image_url: { url } }] }] }),
       });
       if (!r.ok) { last = `NVIDIA answered ${r.status}`; await new Promise(z => setTimeout(z, 1500)); continue; }
       const j = await r.json();
       let txt: string = j.choices?.[0]?.message?.content ?? "";
-      txt = txt.replace(/<think>[\s\S]*?<\/think>/g, "").trim();
+      if (!txt.replace(/<think>[\s\S]*?(<\/think>|$)/g, "").trim() && i === 0) { last = "empty answer"; continue; }
+      txt = txt.replace(/<think>[\s\S]*?(<\/think>|$)/g, "").trim();
       if (txt) return out({ content: txt });
       last = "empty answer";
     }
