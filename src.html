@@ -2600,6 +2600,8 @@ async function startApp(){
     S.email = session.user.email || ""; S.fullName = (session.user.user_metadata?.full_name || "").trim();
     $("#authGate").classList.add("hidden"); $("#app").classList.remove("hidden"); $("#loading").classList.remove("hidden");
     VIEWS.forEach(x => $("#v-"+x).classList.add("hidden"));
+    { const { data:me0 } = await supabaseClient.rpc("whoami");
+      if(me0 && !me0.is_staff) return location.replace("play.html"); }   // only staff see the admin app
     try{ await loadLive(); }
     catch(e){
       console.error("ISL load failed", e);
