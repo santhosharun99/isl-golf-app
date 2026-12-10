@@ -109,14 +109,14 @@ export function analyseRegs(text, existing = [], mappingOverride) {
     if (!p.email) p.problems.push("no email"); if (!p.mobile) p.problems.push("no phone");
     if (!p.full_name && !p.email && !p.mobile) return;           // blank row
     // the same person submitting twice: keep the latest submission
-    const key = p.email || p.mobile || p.full_name.toLowerCase();
+    const key = (p.email || "") + "|" + (p.mobile || "") + "|" + (p.email || p.mobile ? "" : p.full_name.toLowerCase());   // a resubmission = same email AND same phone
     if (byKey.has(key)) { dupesInFile++; const prev = byKey.get(key); if ((p.registered_at || "") >= (prev.registered_at || "")) { Object.assign(prev, p, { resubmitted: true }); } return; }
     byKey.set(key, p); out.push(p);
   });
   // already registered on the site?
   const exE = new Map(existing.filter(e => e.email).map(e => [String(e.email).toLowerCase(), e]));
   const exM = new Map(existing.filter(e => e.mobile).map(e => [normPhone(e.mobile), e]));
-  out.forEach(p => { const e = (p.email && exE.get(p.email)) || (p.mobile && exM.get(p.mobile)); if (e) p.existing_id = e.id; });
+  out.forEach(p => { const e = p.email && exE.get(p.email); if (e) p.existing_id = e.id; });   // same login = same player
   const issues = [];
   if (col("full_name") < 0) issues.push("No column is set as Full name.");
   if (col("email") < 0) issues.push("Set an Email column: it is each player's login.");
