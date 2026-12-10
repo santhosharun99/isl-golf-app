@@ -106,7 +106,7 @@ export function analyseRegs(text, existing = [], mappingOverride) {
     if (!p.full_name) p.problems.push("no name");
     if (p.email === null) p.problems.push("email looks wrong");
     if (p.mobile === null) p.problems.push("phone looks wrong");
-    if (!p.email && !p.mobile) p.problems.push("no email or phone");
+    if (!p.email) p.problems.push("no email"); if (!p.mobile) p.problems.push("no phone");
     if (!p.full_name && !p.email && !p.mobile) return;           // blank row
     // the same person submitting twice: keep the latest submission
     const key = p.email || p.mobile || p.full_name.toLowerCase();
@@ -119,6 +119,7 @@ export function analyseRegs(text, existing = [], mappingOverride) {
   out.forEach(p => { const e = (p.email && exE.get(p.email)) || (p.mobile && exM.get(p.mobile)); if (e) p.existing_id = e.id; });
   const issues = [];
   if (col("full_name") < 0) issues.push("No column is set as Full name.");
-  if (col("email") < 0 && col("mobile") < 0) issues.push("Set an Email or Phone column so people can be matched and log in.");
+  if (col("email") < 0) issues.push("Set an Email column: it is each player's login.");
+  if (col("mobile") < 0) issues.push("Set a Phone column: it is each player's password.");
   return { header, mapping, people: out, dupesInFile, issues };
 }

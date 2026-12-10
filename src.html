@@ -593,13 +593,13 @@ thead th,.regtbl th{z-index:6}tbody .slider,tbody .seg-ind{z-index:0}
   </div>
   <p class="auth-message" id="tnMsg"></p>
   <div class="ckdlg-actions"><button class="btn btn-primary" type="submit" id="tnOk">Create tournament</button><button class="btn btn-ghost" type="button" id="tnCancel">Cancel</button><button class="btn btn-ghost" type="button" id="tnDelete" style="margin-left:auto;color:#b3261e">Delete tournament</button></div></form></dialog>
-<dialog id="plDialog" class="ckdlg"><form id="plForm" method="dialog"><div class="ckdlg-title" id="plTitle">Add player</div><p class="ckdlg-intro">The player signs in to the player app with this email and password and sees this tournament straight away.</p>
+<dialog id="plDialog" class="ckdlg"><form id="plForm" method="dialog"><div class="ckdlg-title" id="plTitle">Add player</div><p class="ckdlg-intro">A player-app login is created automatically: <b>email</b> is the login and <b>mobile number</b> is the password. Each email and mobile can belong to only one player.</p>
   <div class="ckdlg-fields tnf">
     <label>Tournament<select id="plTn"></select></label>
     <label>Full name<input id="plName" required maxlength="80"></label>
-    <div class="tn2"><label>Email (their login)<input id="plEmail" type="email" required></label><label>Mobile<input id="plMobile" inputmode="tel"></label></div>
+    <div class="tn2"><label>Email (their login)<input id="plEmail" type="email" required></label><label>Mobile (their password)<input id="plMobile" inputmode="tel" required></label></div>
     <div class="tn2"><label>Home club<input id="plClub"></label><label>Handicap index<input id="plHcp" type="number" step="0.1" min="-10" max="54" placeholder="N/A"></label></div>
-    <div class="tn2"><label>Age<input id="plAge" type="number" min="5" max="110" placeholder="optional"></label><label>Gender<select id="plGender"><option value="">–</option><option value="M">Male</option><option value="F">Female</option></select></label><label>Password for the player app<input id="plPw" placeholder="Leave blank to keep their current one"></label></div>
+    <div class="tn2"><label>Age<input id="plAge" type="number" min="5" max="110" placeholder="optional"></label><label>Gender<select id="plGender"><option value="">–</option><option value="M">Male</option><option value="F">Female</option></select></label></div>
     <div class="tn2"><label>Playing on<select id="plDay"></select></label><label>Team <span class="muted" style="font-weight:400">(team formats)</span><input id="plTeam" maxlength="30" placeholder="e.g. Team 1"></label></div>
   </div>
   <p class="auth-message" id="plMsg"></p>
@@ -2502,14 +2502,25 @@ function drawReg(){
     try{
       const batch = "reg-" + Date.now(), upd = $("#rgUpd").checked;
       const pick = p => { const o = {}; ["full_name","email","mobile","handicap_index","tshirt_size","category","payment_status","accommodation","airport_transfer","home_club","registered_at"].forEach(k => { if(p[k] != null && p[k] !== "") o[k] = p[k]; }); return o; };
-      const fresh = r.people.filter(p => !p.existing_id).map(p => ({ ...pick(p), city_id: RG.city, import_batch: batch }));
-      for(let i = 0; i < fresh.length; i += 400){ const { error } = await supabaseClient.from("participants").insert(fresh.slice(i, i + 400)); if(error) throw error; }
+      // check every new row first: email + mobile are the login, so both are required and must be unique
+      const ok = [], bad = [], seen = [];
+      for(const p of r.people.filter(p => !p.existing_id)){
+        const email = normEmail(p.email), mobile = normMobile(p.mobile);
+        const why = identityProblem(email, mobile, RG.city, seen);
+        if(why) bad.push(`${p.full_name || "(no name)"}: ${why}`); else { ok.push({ ...pick(p), email, mobile, city_id: RG.city, import_batch: batch }); seen.push({ full_name: p.full_name, email, mobile, city_id: RG.city }); }
+      }
+      if(bad.length && !confirm(`${bad.length} row${bad.length>1?"s":""} can't be added and will be skipped:\n\n• ${bad.slice(0, 25).join("\n• ")}${bad.length > 25 ? `\n…and ${bad.length - 25} more` : ""}\n\nAdd the other ${ok.length} player${ok.length===1?"":"s"} now? You can fix the skipped rows and import again.`)){ b.disabled = false; b.textContent = `Import into ${c.name}`; return; }
+      const added = [], failed = [...bad];
+      for(const row of ok){ const { error } = await supabaseClient.from("participants").insert(row); if(error) failed.push(`${row.full_name}: ${error.message}`); else added.push(row); }
       let nu = 0;
-      if(upd) for(const p of r.people.filter(p => p.existing_id)){ const { error } = await supabaseClient.from("participants").update(pick(p)).eq("id", p.existing_id); if(error) throw error; nu++; }
+      if(upd) for(const p of r.people.filter(p => p.existing_id)){ const { error } = await supabaseClient.from("participants").update(pick(p)).eq("id", p.existing_id); if(error) failed.push(`${p.full_name}: ${error.message}`); else nu++; }
+      const logins = added.length ? await makeLogins(added) : [];
+      const noLogin = logins.filter(x => !x.ok);
       $("#impDialog").close();
-      S.players = await selectAll("participants", "id,city_id,full_name,gender,mobile,email,home_club,handicap_index,playing_handicap,hcp_mode,s36_handicap,tshirt_size,category,payment_status,accommodation,airport_transfer,registered_at,import_batch", "id");
+      S.players = await selectAll("participants", "id,city_id,full_name,gender,age,mobile,email,home_club,handicap_index,playing_handicap,hcp_mode,s36_handicap,team,play_day,tshirt_size,category,payment_status,accommodation,airport_transfer,registered_at,import_batch", "id");
       S.pCity = RG.city; renderParticipants();
-      toast(`${fresh.length} new player${fresh.length===1?"":"s"} added${nu?` · ${nu} updated`:""} to ${cityById(RG.city).name}`);
+      toast(`${added.length} new player${added.length===1?"":"s"} added with logins${nu?` · ${nu} updated`:""}${failed.length?` · ${failed.length} skipped`:""}`);
+      if(noLogin.length) alert(`Players added, but ${noLogin.length} login${noLogin.length>1?"s":""} couldn't be created:\n\n${noLogin.map(x => x.email + ": " + x.error).join("\n")}`);
     }catch(err){ b.disabled = false; b.textContent = `Import into ${c.name}`; toast("Import failed: " + err.message); }
   });
 }
@@ -2537,35 +2548,55 @@ async function makeTeams(){
     const { error } = await supabaseClient.from("participants").update({ team: name }).in("id", ids); if(error){ toast(error.message); return; } t.forEach(p => p.team = name); }
   toast(`${k} teams of ${n} made, balanced by handicap`); fillParticipants();
 }
+const normMobile = m => { let d = String(m || "").replace(/\D/g, ""); if(/^91\d{10}$/.test(d) || /^0\d{10}$/.test(d)) d = d.slice(-10); return d || ""; };
+const normEmail = e => String(e || "").trim().toLowerCase();
+const validEmail = e => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(e);
+// why this email/mobile pair can't be used (checks every tournament), or "" if fine
+function identityProblem(email, mobile, cid, extra = []){
+  if(!email) return "email missing"; if(!validEmail(email)) return `email "${email}" isn't valid`;
+  if(!mobile) return "mobile missing"; if(mobile.length < 6) return `mobile "${mobile}" is too short`;
+  for(const p of [...S.players, ...extra]){
+    const pe = normEmail(p.email), pm = normMobile(p.mobile);
+    if(pe === email && pm && pm !== mobile) return `email already used by ${p.full_name} with mobile ${pm}`;
+    if(pm === mobile && pe !== email) return `mobile already used by ${p.full_name} (${pe})`;
+    if(pe === email && p.city_id === cid) return `${email} is already in this tournament`;
+  }
+  return "";
+}
+async function makeLogins(list){   // list of {email, full_name, mobile}; password = mobile; existing logins keep theirs
+  const out = [];
+  for(let i = 0; i < list.length; i += 50){
+    const { data, error } = await supabaseClient.functions.invoke("accounts", { body: { accounts: list.slice(i, i + 50).map(p => ({ email: p.email, full_name: p.full_name, password: p.mobile, keep_existing: true })) } });
+    if(error) throw error; out.push(...(data?.results || []));
+  }
+  return out;
+}
 function openPlayer(pid){
   const d = $("#plDialog"), L = legs(); if(!L.length){ toast("Create a tournament first"); return; }
   $("#plTn").innerHTML = L.map(c => `<option value="${c.id}">${esc(c.name)} · ${range(c)}</option>`).join("");
   $("#plTn").value = String(S.pCity !== "all" && S.pCity ? S.pCity : (L.find(c => c.status !== "completed") || L[0]).id);
   const fillDays = () => { $("#plDay").innerHTML = dayOpts(cityById(+$("#plTn").value), 1); $("#plDay").closest("label").style.display = nDays(cityById(+$("#plTn").value)) > 1 ? "" : "none"; };
   fillDays(); $("#plTn").onchange = fillDays;
-  ["plName","plEmail","plMobile","plClub","plHcp","plPw","plTeam","plAge"].forEach(k => $("#"+k).value = ""); $("#plGender").value = ""; $("#plMsg").textContent = "";
-  $("#plPw").value = "Golf@" + String(Math.floor(1000 + Math.random()*9000));
+  ["plName","plEmail","plMobile","plClub","plHcp","plTeam","plAge"].forEach(k => $("#"+k).value = ""); $("#plGender").value = ""; $("#plMsg").textContent = "";
   d.showModal(); $("#plName").focus();
 }
 $("#plCancel").addEventListener("click", () => $("#plDialog").close());
 $("#plForm").addEventListener("submit", async e => {
   e.preventDefault(); const btn = $("#plOk"); btn.disabled = true; const msg = $("#plMsg"); msg.textContent = "Saving…";
   try{
-    const email = $("#plEmail").value.trim().toLowerCase(), cid = +$("#plTn").value;
-    if(S.players.some(p => p.city_id === cid && (p.email||"").toLowerCase() === email)) throw new Error("This email is already entered in this tournament.");
+    const email = normEmail($("#plEmail").value), mobile = normMobile($("#plMobile").value), cid = +$("#plTn").value;
+    const why = identityProblem(email, mobile, cid); if(why) throw new Error("Can't add: " + why + ".");
     const hcp = $("#plHcp").value === "" ? null : +$("#plHcp").value;
-    const row = { city_id: cid, full_name: $("#plName").value.trim(), email, mobile: $("#plMobile").value.trim() || null, home_club: $("#plClub").value.trim() || null,
+    const row = { city_id: cid, full_name: $("#plName").value.trim(), email, mobile, home_club: $("#plClub").value.trim() || null,
       handicap_index: hcp, playing_handicap: hcp == null ? null : Math.max(0, Math.min(54, Math.round(hcp * 125 / 113))), gender: $("#plGender").value || null,
       team: $("#plTeam").value.trim() || null, age: $("#plAge").value === "" ? null : Math.round(+$("#plAge").value), play_day: +$("#plDay").value || 1, hcp_mode: cityById(cid).handicap_method === "super36" ? "super36" : "set", registered_at: new Date().toISOString() };
     const { data:p, error } = await supabaseClient.from("participants").insert(row).select().single(); if(error) throw error;
     S.players.push(p);
-    const pw = $("#plPw").value.trim();
-    const { data:acc, error:ae } = await supabaseClient.functions.invoke("accounts", { body: { email, full_name: row.full_name, password: pw || undefined } });
-    const r = acc?.results?.[0];
+    let r, ae; try{ r = (await makeLogins([{ email, full_name: row.full_name, mobile }]))[0]; }catch(x){ ae = x; }
     $("#plDialog").close(); renderParticipants();
-    if(ae || (r && !r.ok)) toast(`${row.full_name} added, but their login wasn't set: ${ae?.message || r.error}`);
-    else if(r?.created) alert(`${row.full_name} added.\n\nPlayer app login\nEmail: ${email}\nPassword: ${pw}\n\nShare these with the player.`);
-    else toast(`${row.full_name} added${pw ? " · password updated" : " · uses their existing login"}`);
+    if(ae || (r && !r.ok)) toast(`${row.full_name} added, but their login wasn't created: ${ae?.message || r.error}`);
+    else if(r?.created) alert(`${row.full_name} added.\n\nPlayer app login\nEmail: ${email}\nPassword: ${mobile} (their mobile number)\n\nShare these with the player.`);
+    else toast(`${row.full_name} added · already has a player-app login`);
   }catch(err){ msg.textContent = err.message || "Could not add the player"; }
   finally{ btn.disabled = false; }
 });
