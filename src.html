@@ -2492,7 +2492,7 @@ function drawReg(){
       ${P.map(p => `<tr><td><span class="tag ${p.existing_id?"upd":"new"}">${p.existing_id?"Update":"New"}</span></td><td><b>${esc(p.full_name||"—")}</b></td><td>${esc(p.email||"")}</td><td>${esc(p.mobile||"")}</td><td>${p.handicap_index ?? "N/A"}</td><td>${esc(p.category||"")}</td><td>${esc(p.tshirt_size||"")}</td><td>${yn(p.payment_status)}</td><td>${yn(p.accommodation)}</td><td>${yn(p.airport_transfer)}</td><td class="prob">${esc(p.problems.join("; "))}</td></tr>`).join("")}
     </tbody></table></div>
     <div class="impfoot"><label><input type="checkbox" id="rgUpd" checked> Update details for the ${nUpd} already registered</label><span class="sp"></span>
-      <span class="hint" style="margin:0">People are matched by email or phone, so re-importing a newer export only adds the new ones.</span>
+      <span class="hint" style="margin:0">Email is each player's login and mobile is the password; rows missing either, or reusing another player's, are listed before import and skipped.</span>
       <button class="btn btn-primary" id="rgGo" ${P.length && !r.issues.length ? "" : "disabled"}>Import into ${esc(c.name)}</button></div>`;
   $("#rgCity").addEventListener("change", e => { RG.city = +e.target.value; analyseReg(); drawReg(); });
   B.querySelectorAll(".mapcol select").forEach(sel => sel.addEventListener("change", () => { RG.mapping = r.mapping.slice(); RG.mapping[+sel.dataset.ci] = sel.value; analyseReg(); drawReg(); }));
