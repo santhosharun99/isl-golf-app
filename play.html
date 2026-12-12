@@ -489,7 +489,10 @@ function save(h, v, tr, HC = false){
 /* ---------- leaderboard ---------- */
 function renderLeaderboard(){
   if(isHcpPhase()){
-    $("#v-leaderboard").innerHTML = `<div class="phasebar"><span class="step on">1 · Handicap round</span><span class="step">2 · Full game</span></div>
+    const strokeLb = ["stroke","eclectic","erado"].includes(F.scoring) || (K && K.rank);
+  const hcpOf = r => F.handicap==="none" ? 0 : r.sc.played ? (r.sc.hcpKnown ? r.sc.hcp : "~" + r.sc.hcp) : (F.handicap==="admin" ? (r.playing_handicap ?? "–") : "–");
+  const netOf = r => { if(!r.sc.played) return "–"; const h = F.handicap==="none" ? 0 : r.sc.hcp; return r.sc.complete ? r.sc.gross - (h || 0) : `${r.sc.gross - (h || 0)}*`; };
+  $("#v-leaderboard").innerHTML = `<div class="phasebar"><span class="step on">1 · Handicap round</span><span class="step">2 · Full game</span></div>
       <div class="empty"><h2>Leaderboard opens with the full game</h2><p>The handicap round is in progress. Once every player has a handicap, the organiser starts the full game and the live leaderboard appears here.</p>
       <p><a href="#scorecard" class="go">${P.hcp_mode === "super36" ? (P.s36_handicap != null ? `Your Super 36 handicap: ${P.s36_handicap} ✓` : "Enter your Super 36 handicap card →") : `Your handicap: ${P.playing_handicap ?? "to be confirmed"}`}</a></p></div>`;
     return;
@@ -498,12 +501,13 @@ function renderLeaderboard(){
   const DAYS = Math.max(1, city.days || 1);
   const players0 = field.players.length ? field.players : [{ ...P, is_me: true }];
   const CATS = (city.format && city.format.categories) || [], basis = city.format && city.format.cat_basis;
-  if(LBCAT !== "all" && !CATS.some(k => k.id === LBCAT)) LBCAT = "all";
-  const K = CATS.find(k => k.id === LBCAT);
   const meP = { ...P, playing_handicap: eff() };
+  const myCats0 = CATS.filter(k => G.inCategory(k, meP, basis));   // players only see the categories they play in
+  if(LBCAT !== "all" && !myCats0.some(k => k.id === LBCAT)) LBCAT = "all";
+  const K = myCats0.find(k => k.id === LBCAT);
   const players = players0.filter(p => (DAYS <= 1 || LBDAY === "all" || (p.play_day || 1) === +LBDAY) && (!K || G.inCategory(K, p, basis)));
-  const myCats = CATS.filter(k => G.inCategory(k, meP, basis));
-  const catTabs = CATS.length ? `<div class="cattabs"><button type="button" data-cat="all" class="${LBCAT==="all"?"on":""}">Overall</button>${CATS.map(k => `<button type="button" data-cat="${k.id}" class="${LBCAT===k.id?"on":""} ${myCats.includes(k)?"mine":""}">${esc(k.name)}</button>`).join("")}</div>
+  const myCats = myCats0;
+  const catTabs = myCats.length ? `<div class="cattabs"><button type="button" data-cat="all" class="${LBCAT==="all"?"on":""}">Overall</button>${myCats.map(k => `<button type="button" data-cat="${k.id}" class="${LBCAT===k.id?"on":""} ${myCats.includes(k)?"mine":""}">${esc(k.name)}</button>`).join("")}</div>
     ${myCats.length ? `<p class="mycats">You compete in: <b>Overall</b>${myCats.map(k => `, <b>${esc(k.name)}</b>`).join("")}</p>` : ""}` : "";
   const rows = G.leaderboard(G.rankFormat(F, K), course(), city.rounds_count, players, field.cards);
   const dayTabs = DAYS > 1 ? `<div class="rtabs daytabs"><button type="button" data-day="all" class="${LBDAY==="all"?"on":""}">All days</button>${Array.from({length: DAYS}, (_, i) => { const x = d0(city.start_date); x.setDate(x.getDate() + i); return `<button type="button" data-day="${i+1}" class="${LBDAY===String(i+1)?"on":""}">Day ${i+1} · ${x.getDate()} ${MON[x.getMonth()]}</button>`; }).join("")}</div>` : "";
@@ -511,15 +515,15 @@ function renderLeaderboard(){
   const net = F.scoring === "stroke" && F.basis === "net" && F.handicap !== "none";
   $("#v-leaderboard").innerHTML = `
     <div class="lbh"><div><h2>Leaderboard</h2><small>${esc(G.LABELS.scoring[F.scoring])} · ${holes.length} holes${city.rounds_count>1?` × ${city.rounds_count}`:""} · ${started.length}/${rows.length} on course</small></div><button class="refresh" id="rf" aria-label="Refresh" title="Updated ${hhmm}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 11a8 8 0 1 0-2.3 5.7M20 4v7h-7" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/></svg></button></div>
-    ${(() => { const me = rows.find(r => r.is_me); if(!me) return ""; return `<div class="mehero"><div class="mh-pos"><span>Your position${K ? ` · ${esc(K.name)}` : ""}</span><b>${me.pos ? (me.tie?"T":"") + me.pos : "–"}</b><small>of ${rows.length}</small></div><div class="mh-stat"><span>${esc(G.metricLabel(F))}</span><b>${G.fmtMetric(F, me.sc)}</b></div></div>`; })()}
+    ${(() => { const me = rows.find(r => r.is_me); if(!me) return ""; return `<div class="mehero"><div class="mh-pos"><span>Your position${K ? ` · ${esc(K.name)}` : ""}</span><b>${me.pos ? (me.tie?"T":"") + me.pos : "–"}</b><small>of ${rows.length}</small></div><div class="mh-stat">${strokeLb ? `<span>Gross · HCP · Net</span><b>${me.sc.played ? me.sc.gross : "–"} · ${hcpOf(me)} · ${netOf(me)}</b>` : `<span>${esc(G.metricLabel(F))}</span><b>${G.fmtMetric(F, me.sc)}</b>`}</div></div>`; })()}
     ${catTabs}${dayTabs}
     ${field.restricted ? `<div class="banner closed">The organisers have hidden the full leaderboard ${F.lb_visibility==="final"?"until the event is completed":"for this event"}. You can still see your own position below.</div>` : ""}
-    <table class="lb"><thead><tr><th style="text-align:left">#</th><th>Player</th><th class="hide">HCP</th><th class="hide">Gross</th><th>${esc(G.metricLabel(F))}</th></tr></thead><tbody>
+    <table class="lb"><thead><tr><th style="text-align:left">#</th><th>Player</th>${strokeLb ? `<th>Gross</th><th>HCP</th><th>Net</th>` : `<th class="hide">HCP</th><th class="hide">Gross</th><th>${esc(G.metricLabel(F))}</th>`}</tr></thead><tbody>
     ${rows.map((r,i) => { const q = !field.restricted && r.sc.complete && done.indexOf(r) > -1 && done.indexOf(r) < F.qualifiers;
       return `<tr class="${q?"q":""} ${r.is_me?"me":""} ${r.sc.played?"":"ns"}"><td class="pos num">${r.pos ? (r.tie?"T":"") + r.pos : "–"}</td><td><span class="nm">${esc(r.full_name)}</span><span class="cl">${esc(r.home_club)}</span></td>
-      <td class="hide num">${F.handicap==="none"?0:r.sc.played?(r.sc.hcpKnown?r.sc.hcp:"~"+r.sc.hcp):(F.handicap==="admin"?(r.playing_handicap??"–"):"–")}</td><td class="hide num">${r.sc.played?r.sc.gross:"–"}</td><td class="num net">${G.fmtMetric(F, r.sc)}</td></tr>`; }).join("")}
+      ${strokeLb ? `<td class="num">${r.sc.played?r.sc.gross:"–"}</td><td class="num">${hcpOf(r)}</td><td class="num net">${netOf(r)}</td>` : `<td class="hide num">${hcpOf(r)}</td><td class="hide num">${r.sc.played?r.sc.gross:"–"}</td><td class="num net">${G.fmtMetric(F, r.sc)}</td>`}</tr>`; }).join("")}
     </tbody></table>
-    <p class="legend">${F.scoring==="stroke" ? (net ? "Ranked on net to par for the holes played." : "Ranked on strokes to par for the holes played.") : "Ranked on points for the holes played."} ~ = handicap still being worked out. ${field.restricted||!F.qualifiers?"":`Shaded: top ${F.qualifiers} finished cards make the cut.`} Updates every 30 seconds · last ${hhmm}.</p>`;
+    <p class="legend">${strokeLb ? "Net = gross − handicap. * = card not finished yet (net counts the holes played so far)." : "Ranked on points for the holes played."} ~ = handicap still being worked out. ${field.restricted||!F.qualifiers?"":`Shaded: top ${F.qualifiers} finished cards make the cut.`} Updates every 30 seconds · last ${hhmm}.</p>`;
   $("#rf").addEventListener("click", async () => { await loadField(); renderLeaderboard(); });
   document.querySelectorAll(".cattabs button").forEach(b => b.addEventListener("click", () => { LBCAT = b.dataset.cat; renderLeaderboard(); }));
   document.querySelectorAll(".daytabs button").forEach(b => b.addEventListener("click", () => { LBDAY = b.dataset.day; renderLeaderboard(); }));
