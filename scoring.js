@@ -415,10 +415,16 @@ export function inCategory(cat, p, basis = "playing") {
   if (cat.hmax != null && cat.hmax !== "" && +h > +cat.hmax) return false;
   return true;
 }
+/** A category can rank by best gross or best net strokes instead of the tournament's own format. */
+export function rankFormat(fmt, cat) {
+  if (!cat || !cat.rank) return fmt;
+  return { ...fmt, scoring: "stroke", basis: cat.rank === "gross" ? "gross" : "net", team_format: "none" };
+}
 export function categoryLabel(cat) {
   if (!cat) return "Overall";
   const g = cat.gender === "M" ? "Men" : cat.gender === "F" ? "Women" : "";
   const r = (cat.hmin != null && cat.hmin !== "") || (cat.hmax != null && cat.hmax !== "") ? `HCP ${cat.hmin ?? 0}–${cat.hmax ?? "54"}` : "";
   const a = (cat.amin != null && cat.amin !== "") || (cat.amax != null && cat.amax !== "") ? (cat.amax == null || cat.amax === "" ? `Age ${cat.amin}+` : `Age ${cat.amin ?? 0}–${cat.amax}`) : "";
-  return [g, r, a].filter(Boolean).join(" · ") || "Everyone";
+  const rk = cat.rank === "gross" ? "Best gross" : cat.rank === "net" ? "Best net" : "";
+  return [rk, g, r, a].filter(Boolean).join(" · ") || "Everyone";
 }

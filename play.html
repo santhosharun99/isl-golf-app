@@ -505,7 +505,7 @@ function renderLeaderboard(){
   const myCats = CATS.filter(k => G.inCategory(k, meP, basis));
   const catTabs = CATS.length ? `<div class="cattabs"><button type="button" data-cat="all" class="${LBCAT==="all"?"on":""}">Overall</button>${CATS.map(k => `<button type="button" data-cat="${k.id}" class="${LBCAT===k.id?"on":""} ${myCats.includes(k)?"mine":""}">${esc(k.name)}</button>`).join("")}</div>
     ${myCats.length ? `<p class="mycats">You compete in: <b>Overall</b>${myCats.map(k => `, <b>${esc(k.name)}</b>`).join("")}</p>` : ""}` : "";
-  const rows = G.leaderboard(F, course(), city.rounds_count, players, field.cards);
+  const rows = G.leaderboard(G.rankFormat(F, K), course(), city.rounds_count, players, field.cards);
   const dayTabs = DAYS > 1 ? `<div class="rtabs daytabs"><button type="button" data-day="all" class="${LBDAY==="all"?"on":""}">All days</button>${Array.from({length: DAYS}, (_, i) => { const x = d0(city.start_date); x.setDate(x.getDate() + i); return `<button type="button" data-day="${i+1}" class="${LBDAY===String(i+1)?"on":""}">Day ${i+1} · ${x.getDate()} ${MON[x.getMonth()]}</button>`; }).join("")}</div>` : "";
   const started = rows.filter(r => r.sc.played), done = rows.filter(r => r.sc.complete);
   const net = F.scoring === "stroke" && F.basis === "net" && F.handicap !== "none";

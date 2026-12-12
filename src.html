@@ -504,7 +504,7 @@ dialog.ckdlg.ccdlg{width:min(1180px,97vw)}
 thead th,.regtbl th{z-index:6}tbody .slider,tbody .seg-ind{z-index:0}
 .dayseg{margin:0 0 12px}.daytag{font-size:11px;font-weight:700;color:#3a3a3c;background:#f2f2f4;border-radius:999px;padding:2px 8px;margin-left:4px}.dayin{font:inherit;font-size:13px;border:1px solid rgba(28,28,30,.2);border-radius:8px;padding:4px 6px;background:#fff}
 #catPanel{margin-bottom:16px}.catpre{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:4px 0 12px;font-size:12.5px;color:#6e6e73}.catpre .btn{padding:6px 12px;font-size:12.5px}
-.catrow{display:grid;grid-template-columns:1.8fr 1fr .7fr .7fr .7fr .7fr .55fr 34px;gap:8px;align-items:center;padding:6px 4px;border-bottom:1px solid rgba(28,28,30,.08)}
+.catrow{display:grid;grid-template-columns:1.6fr 1.15fr 1fr .65fr .65fr .65fr .65fr .5fr 34px;gap:8px;align-items:center;padding:6px 4px;border-bottom:1px solid rgba(28,28,30,.08)}
 .catrow.head{font-size:10.5px;font-weight:800;letter-spacing:.12em;text-transform:uppercase;color:var(--gold)}.catrow.fixed{color:#6e6e73}
 .catrow input,.catrow select,.catbasis select{font:inherit;font-size:13.5px;border:1px solid rgba(28,28,30,.2);border-radius:10px;padding:7px 9px;background:#fff;min-width:0}
 .catrow .rm{border:0;background:#fde8e6;color:#b3261e;border-radius:50%;width:30px;height:30px;cursor:pointer;font-size:16px}
@@ -678,7 +678,7 @@ function leaderboard(cid, all, day, cat){
   const c = cityById(cid), ev = S.ev?.get(cid); if(!ev) return [];
   const K = cat && cat !== "all" ? (c.format?.categories || []).find(k => k.id === cat) : null;
   const ps = playersIn(cid).filter(p => (!day || day === "all" || (p.play_day || 1) === +day) && (!K || G.inCategory(K, { ...p, playing_handicap: effHcp(p) }, c.format?.cat_basis)));
-  const rows = G.leaderboard(fmtOf(c), courseOf(c), c.rounds_count || 1, ps.map(p => ({ ...p, playing_handicap: effHcp(p) })), ev.cards);
+  const rows = G.leaderboard(G.rankFormat(fmtOf(c), K), courseOf(c), c.rounds_count || 1, ps.map(p => ({ ...p, playing_handicap: effHcp(p) })), ev.cards);
   return all ? rows : rows.filter(r => r.sc.played > 0);
 }
 const qualifiers = cid => { const c = cityById(cid); return leaderboard(cid).filter(r => r.sc.complete).slice(0, fmtOf(c).qualifiers); };
@@ -1567,7 +1567,7 @@ function renderSetup(){
       </div>
     </div>
     <div class="hpwide"><div class="panel" id="catPanel"><h3>Prize categories</h3><p class="hint">Who competes against whom for prizes, across the whole tournament (all days). The <b>Overall</b> leaderboard is always there; add as many extra categories as you like. Players and admins see a tab for each.</p>
-      <div class="catpre"><span>Quick add:</span><button type="button" class="btn btn-ghost" data-pre="mw">Men + Women</button><button type="button" class="btn btn-ghost" data-pre="bands">Handicap bands 0–8 / 9–14 / 15–19 / 20–24</button><button type="button" class="btn btn-ghost" data-pre="mwbands">Men & Women × handicap bands</button><button type="button" class="btn btn-ghost" data-pre="sen">Seniors 65+</button><button type="button" class="btn btn-ghost" data-pre="age">Age groups (under 40 / 40–54 / 55–64 / 65+)</button></div>
+      <div class="catpre"><span>Quick add:</span><button type="button" class="btn btn-ghost" data-pre="gn">Best Gross + Best Net</button><button type="button" class="btn btn-ghost" data-pre="mw">Men + Women</button><button type="button" class="btn btn-ghost" data-pre="bands">Handicap bands 0–8 / 9–14 / 15–19 / 20–24</button><button type="button" class="btn btn-ghost" data-pre="mwbands">Men & Women × handicap bands</button><button type="button" class="btn btn-ghost" data-pre="sen">Seniors 65+</button><button type="button" class="btn btn-ghost" data-pre="age">Age groups (under 40 / 40–54 / 55–64 / 65+)</button></div>
       <div id="catList"></div>
       <div class="actions"><label class="catbasis">Handicap used for bands <select id="catBasis"><option value="playing">Playing handicap (used in the game)</option><option value="index">Handicap index</option></select></label><span class="msg" id="catMsg"></span><button type="button" class="btn btn-ghost" id="catAdd">+ Add category</button><button type="button" class="btn btn-primary" id="catSave">Save categories</button></div></div></div>
     <div class="hpwide">        <div class="panel"><h3>Player handicaps</h3><p class="hint">${players.length} registered. For each player choose <b>Set number</b> (enter the approved handicap) or <b>Super 36</b> (they play a handicap round and the result appears here). Players see their handicap but can't change it.</p>
@@ -1808,20 +1808,22 @@ function renderSetup(){
   $("#catBasis").value = c.format?.cat_basis || "playing";
   function drawCats(){
     const L = $("#catList"), ps = playersIn(c.id).map(p => ({ ...p, playing_handicap: effHcp(p) })), basis = $("#catBasis").value;
-    L.innerHTML = `<div class="catrow head"><span>Category name</span><span>Who</span><span>Handicap from</span><span>to</span><span>Age from</span><span>to</span><span>Players</span><span></span></div>
-      <div class="catrow fixed"><b>Overall</b><span>Everyone</span><span>–</span><span>–</span><span>–</span><span>–</span><span>${ps.length}</span><span></span></div>`
+    L.innerHTML = `<div class="catrow head"><span>Category name</span><span>Ranked by</span><span>Who</span><span>Handicap from</span><span>to</span><span>Age from</span><span>to</span><span>Players</span><span></span></div>
+      <div class="catrow fixed"><b>Overall</b><span>Tournament format</span><span>Everyone</span><span>–</span><span>–</span><span>–</span><span>–</span><span>${ps.length}</span><span></span></div>`
       + CATS.map((k, i) => `<div class="catrow" data-i="${i}"><input data-f="name" value="${esc(k.name)}" placeholder="e.g. Men 0–12" maxlength="40">
+        <select data-f="rank"><option value="" ${!k.rank?"selected":""}>Tournament format</option><option value="gross" ${k.rank==="gross"?"selected":""}>Best gross</option><option value="net" ${k.rank==="net"?"selected":""}>Best net</option></select>
         <select data-f="gender"><option value="any" ${k.gender==="any"?"selected":""}>Everyone</option><option value="M" ${k.gender==="M"?"selected":""}>Men</option><option value="F" ${k.gender==="F"?"selected":""}>Women</option></select>
         <input data-f="hmin" type="number" min="-10" max="54" value="${k.hmin ?? ""}" placeholder="any"><input data-f="hmax" type="number" min="-10" max="54" value="${k.hmax ?? ""}" placeholder="any"><input data-f="amin" type="number" min="5" max="110" value="${k.amin ?? ""}" placeholder="any"><input data-f="amax" type="number" min="5" max="110" value="${k.amax ?? ""}" placeholder="any">
         <span>${ps.filter(p => G.inCategory(k, p, basis)).length}</span><button type="button" class="rm" aria-label="Remove ${esc(k.name)}">×</button></div>`).join("")
       + (CATS.length ? "" : `<p class="muted" style="margin:8px 4px">No extra categories yet. Only the overall leaderboard will show.</p>`);
     L.querySelectorAll(".catrow[data-i]").forEach(row => { const k = CATS[+row.dataset.i];
-      row.querySelectorAll("[data-f]").forEach(inp => inp.addEventListener("change", () => { const f = inp.dataset.f; k[f] = f === "name" || f === "gender" ? inp.value : (inp.value === "" ? null : +inp.value); drawCats(); }));
+      row.querySelectorAll("[data-f]").forEach(inp => inp.addEventListener("change", () => { const f = inp.dataset.f; k[f] = f === "name" || f === "gender" || f === "rank" ? inp.value : (inp.value === "" ? null : +inp.value); drawCats(); }));
       row.querySelector(".rm").addEventListener("click", () => { CATS.splice(+row.dataset.i, 1); drawCats(); }); });
   }
   const band = [[0,8],[9,14],[15,19],[20,24]];
   v.querySelectorAll("[data-pre]").forEach(b => b.addEventListener("click", () => {
     const pre = b.dataset.pre;
+    if(pre === "gn") CATS.push({ id: uid(), name: "Best Gross", gender: "any", rank: "gross", hmin: null, hmax: null }, { id: uid(), name: "Best Net", gender: "any", rank: "net", hmin: null, hmax: null });
     if(pre === "mw") CATS.push({ id: uid(), name: "Men", gender: "M", hmin: null, hmax: null }, { id: uid(), name: "Women", gender: "F", hmin: null, hmax: null });
     if(pre === "bands") band.forEach(([a,z]) => CATS.push({ id: uid(), name: `Handicap ${a}–${z}`, gender: "any", hmin: a, hmax: z }));
     if(pre === "mwbands") ["M","F"].forEach(g => band.forEach(([a,z]) => CATS.push({ id: uid(), name: `${g==="M"?"Men":"Women"} ${a}–${z}`, gender: g, hmin: a, hmax: z })));
