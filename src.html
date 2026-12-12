@@ -1558,11 +1558,11 @@ function renderSetup(){
         <div style="overflow-x:auto"><table class="ct"><thead><tr id="ctHead"></tr></thead><tbody id="ctBody"></tbody></table></div>
         <div class="actions"><span class="msg" id="ctMsg"></span><button class="btn btn-ghost" id="ctFill">Fill blanks with a standard layout</button><button class="btn btn-primary" id="ctSave">Save course</button></div>
       </div>
-      <div class="panel" id="teePanel"><h3>Player tees</h3><p class="hint">Decide which tee each player plays from. When the organiser sets it, players just see their tee on the card and can't change it.</p>
+      <div class="panel" id="teePanel"><h3>Player tees</h3><p class="hint">You decide which tee each player plays from; players only see their tee on the card and can't change it. Set the defaults here, then change any player in the <b>Tee</b> column of the Player handicaps table below.</p>
         ${(() => { const F0 = c.format || {}, TS = (Array.isArray(c.tees) && c.tees.length ? c.tees : [{key:"black",name:"Black"},{key:"blue",name:"Blue"}]); const opt = v => TS.map(t => `<option value="${t.key}" ${v===t.key?"selected":""}>${esc(t.name)}</option>`).join("");
-          return `<div class="ckdlg-fields tnf"><label>Who picks the tee<select id="teeMode"><option value="admin" ${F0.tee_mode!=="player"?"selected":""}>Organiser assigns tees (recommended)</option><option value="player" ${F0.tee_mode==="player"?"selected":""}>Players choose their own tee</option></select></label>
+          return `<div class="ckdlg-fields tnf">
           <div class="tn2"><label>Default tee for men<select id="teeMen">${opt(F0.tee_men || TS[0].key)}</select></label><label>Default tee for women<select id="teeWomen">${opt(F0.tee_women || TS[TS.length-1].key)}</select></label></div></div>
-          <p class="hint" style="margin-top:8px">Every player gets the default for their gender. To give someone a different tee, change it in the <b>Tee</b> column on the Players page.</p>
+          <p class="hint" style="margin-top:8px">New and existing players without their own tee get the default for their gender.</p>
           <div class="actions"><span class="msg" id="teeMsg"></span><button class="btn btn-primary" id="teeSave" data-cid="${c.id}">Save tees</button></div>`; })()}
       </div>
     </div>
@@ -1570,9 +1570,9 @@ function renderSetup(){
       <div class="catpre"><span>Quick add:</span><button type="button" class="btn btn-ghost" data-pre="gn">Best Gross + Best Net</button><button type="button" class="btn btn-ghost" data-pre="mw">Men + Women</button><button type="button" class="btn btn-ghost" data-pre="bands">Handicap bands 0–8 / 9–14 / 15–19 / 20–24</button><button type="button" class="btn btn-ghost" data-pre="mwbands">Men & Women × handicap bands</button><button type="button" class="btn btn-ghost" data-pre="sen">Seniors 65+</button><button type="button" class="btn btn-ghost" data-pre="age">Age groups (under 40 / 40–54 / 55–64 / 65+)</button></div>
       <div id="catList"></div>
       <div class="actions"><label class="catbasis">Handicap used for bands <select id="catBasis"><option value="playing">Playing handicap (used in the game)</option><option value="index">Handicap index</option></select></label><span class="msg" id="catMsg"></span><button type="button" class="btn btn-ghost" id="catAdd">+ Add category</button><button type="button" class="btn btn-primary" id="catSave">Save categories</button></div></div></div>
-    <div class="hpwide">        <div class="panel"><h3>Player handicaps</h3><p class="hint">${players.length} registered. For each player choose <b>Set number</b> (enter the approved handicap) or <b>Super 36</b> (they play a handicap round and the result appears here). Players see their handicap but can't change it.</p>
-          ${players.length ? `<div class="bulk"><span>All players:</span><button type="button" class="btn btn-ghost" data-all="set">Set number</button><button type="button" class="btn btn-ghost" data-all="super36">Handicap round</button></div>
-          <div style="max-height:620px;overflow:auto"><table class="hp"><thead><tr><th>Player</th><th>Index</th><th>Method</th><th>Handicap</th></tr></thead><tbody id="hpBody"></tbody></table></div>` : `<p class="muted">No players registered for this event yet.</p>`}
+    <div class="hpwide">        <div class="panel"><h3>Player handicaps &amp; tees</h3><p class="hint">${players.length} registered. For each player choose <b>Set number</b> (enter the approved handicap) or <b>Super 36</b> (they play a handicap round and the result appears here). Players see their handicap but can't change it.</p>
+          ${players.length ? `<div class="bulk"><span>All players:</span><button type="button" class="btn btn-ghost" data-all="set">Set number</button><button type="button" class="btn btn-ghost" data-all="super36">Handicap round</button><span style="margin-left:14px">Tee for all:</span><select id="teeAll" class="teeall" data-cid="${c.id}"><option value="">Choose…</option>${teesOf(c).map(t => `<option value="${t.key}">${esc(t.name)}</option>`).join("")}<option value="__def">Reset to men/women default</option></select></div>
+          <div style="max-height:620px;overflow:auto"><table class="hp"><thead><tr><th>Player</th><th>Index</th><th>Method</th><th>Handicap</th><th>Tee</th></tr></thead><tbody id="hpBody"></tbody></table></div>` : `<p class="muted">No players registered for this event yet.</p>`}
         </div>
     </div>`;
 
@@ -1866,7 +1866,7 @@ function renderSetup(){
                    : st.n ? `<span class="muted">${st.n}/${st.of} holes · ~${st.hcp}</span> <button type="button" class="lnk" data-view="${p.id}">View</button>` : `<span class="muted">Not started</span>`)
         : `<input type="number" min="0" max="54" value="${p.playing_handicap ?? ""}" aria-label="Approved handicap for ${esc(p.full_name)}"> <span class="ok"></span>`;
       return `<tr data-p="${p.id}"><td><b>${esc(p.full_name)}</b><br><span class="muted" style="font-size:11.5px">${esc(p.home_club)}</span></td><td class="num"><input class="hidx" type="number" step="0.1" min="-10" max="54" placeholder="N/A" value="${p.handicap_index ?? ""}" aria-label="Handicap index for ${esc(p.full_name)}" style="width:68px"> <span class="okx"></span></td>
-        <td><div class="mtog"><button type="button" data-m="set" class="${p.hcp_mode!=="super36"?"on":""}">Set number</button><button type="button" data-m="super36" class="${p.hcp_mode==="super36"?"on":""}">Handicap round</button></div></td><td>${val}</td></tr>`;
+        <td><div class="mtog"><button type="button" data-m="set" class="${p.hcp_mode!=="super36"?"on":""}">Set number</button><button type="button" data-m="super36" class="${p.hcp_mode==="super36"?"on":""}">Handicap round</button></div></td><td>${val}</td><td><select class="teein" data-tp="${p.id}" aria-label="Tee for ${esc(p.full_name)}">${teeOpts(p)}</select></td></tr>`;
     }).join("");
     body.querySelectorAll("tr[data-p]").forEach(tr => {
       const pid = +tr.dataset.p, p = players.find(x => x.id === pid);
@@ -2615,7 +2615,7 @@ async function makeLogins(list){   // list of {email, full_name, mobile}; passwo
   }
   return out;
 }
-function teeAdmin(cid){ const c = cid && cid !== "all" ? cityById(+cid) : null; return !!c && (c.format || {}).tee_mode !== "player"; }
+function teeAdmin(cid){ return !!(cid && cid !== "all" && cityById(+cid)); }
 function teesOf(c){ return Array.isArray(c?.tees) && c.tees.length ? c.tees : [{key:"black",name:"Black"},{key:"blue",name:"Blue"}]; }
 function defaultTee(c, p){ const F0 = c.format || {}, T = teesOf(c); return p.gender === "F" ? (F0.tee_women || T[T.length-1].key) : (F0.tee_men || T[0].key); }
 function teeOpts(p){ const c = cityById(p.city_id), d = defaultTee(c, p); return teesOf(c).map(t => `<option value="${t.key}" ${(p.tee || d) === t.key ? "selected" : ""}>${esc(t.name)}${!p.tee && t.key === d ? " (default)" : ""}</option>`).join(""); }
@@ -2623,10 +2623,15 @@ document.addEventListener("change", async e => { const t = e.target.closest?.(".
   const p = S.players.find(x => x.id === +t.dataset.tp), c = cityById(p.city_id), v = t.value === defaultTee(c, p) ? null : t.value;
   const { error } = await supabaseClient.from("participants").update({ tee: v }).eq("id", p.id); if(error){ toast(error.message); return; }
   p.tee = v; toast(`${p.full_name} plays from ${teesOf(c).find(x => x.key === t.value)?.name || t.value}`); });
+document.addEventListener("change", async e => { const sel = e.target.closest?.("#teeAll"); if(!sel || !sel.value) return;
+  const c = cityById(+sel.dataset.cid), ps = playersIn(c.id), v = sel.value === "__def" ? null : sel.value;
+  if(!confirm(v ? `Set ${teesOf(c).find(t => t.key === v).name} tee for all ${ps.length} players?` : `Reset all ${ps.length} players to the men/women default tee?`)){ sel.value = ""; return; }
+  const { error } = await supabaseClient.from("participants").update({ tee: v }).eq("city_id", c.id); if(error){ toast(error.message); return; }
+  ps.forEach(p => p.tee = v); toast(v ? `All players: ${teesOf(c).find(t => t.key === v).name} tee` : "All players back to the default tee"); renderSetup(); });
 document.addEventListener("click", async e => { const b = e.target.closest?.("#teeSave"); if(!b) return;
-  const c = cityById(+b.dataset.cid), fmt = { ...(c.format || {}), tee_mode: $("#teeMode").value, tee_men: $("#teeMen").value, tee_women: $("#teeWomen").value };
+  const c = cityById(+b.dataset.cid), fmt = { ...(c.format || {}), tee_mode: "admin", tee_men: $("#teeMen").value, tee_women: $("#teeWomen").value };
   const { error } = await supabaseClient.from("cities").update({ format: fmt }).eq("id", c.id); const m = $("#teeMsg");
-  if(error){ m.className = "msg err"; m.textContent = error.message; return; } c.format = fmt; m.className = "msg ok"; m.textContent = "Saved"; toast(fmt.tee_mode === "admin" ? "Tees set by the organiser" : "Players choose their own tee"); });
+  if(error){ m.className = "msg err"; m.textContent = error.message; return; } c.format = fmt; m.className = "msg ok"; m.textContent = "Saved"; toast("Default tees saved"); renderSetup(); });
 function openPlayer(pid){
   const d = $("#plDialog"), L = legs(); if(!L.length){ toast("Create a tournament first"); return; }
   $("#plTn").innerHTML = L.map(c => `<option value="${c.id}">${esc(c.name)} · ${range(c)}</option>`).join("");

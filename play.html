@@ -366,7 +366,7 @@ function renderScorecard(){
   const open = city.scoring_open && (HC ? true : !isHcpPhase()) && (HC || myDay.ok) && !ver;
   const sc = HC ? G.scorePlayer(FN, course(), 1, hcard, {}) : mine(), rd = sc.rounds[R-1], hc = HC ? s36Box(rd) : hcpCard(sc);
   const tees = (Array.isArray(city.tees) && city.tees.length) ? city.tees : [{key:"black",name:"Black",color:"#1b1b1b"},{key:"blue",name:"Blue",color:"#2b5fb8"}];
-  const F0 = city.format || {}, teeFixed = F0.tee_mode !== "player";
+  const F0 = city.format || {}, teeFixed = true;   // the organiser always sets the tee
   if(teeFixed){ const d = P.gender === "F" ? (F0.tee_women || tees[tees.length-1].key) : (F0.tee_men || tees[0].key); TEE = tees.some(t => t.key === P.tee) ? P.tee : tees.some(t => t.key === d) ? d : tees[0].key; }
   else if(!TEE || !tees.some(t => t.key === TEE)){ try{ TEE = localStorage.getItem("igc.tee." + city.id); }catch(e){} if(!tees.some(t => t.key === TEE)) TEE = tees[0].key; }
   const yd = (h, k) => { const y = h.yards && Object.keys(h.yards).length ? h.yards : {black:h.black_yards, blue:h.blue_yards}; return y[k]; };

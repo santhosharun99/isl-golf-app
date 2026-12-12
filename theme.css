@@ -111,3 +111,4 @@ dialog,dialog.ckdlg{background:#fff!important;backdrop-filter:none!important}
 .tc-photos{margin-top:8px;border-top:1px dashed #e5e5ea;padding-top:8px}
 .tc-photos .btn{font-size:12.5px;padding:6px 12px}
 .tc-photos .btn:disabled{opacity:.45;cursor:not-allowed}
+.hp select.teein,.teeall{font:inherit;font-size:13.5px;border:1px solid #d1d1d6;border-radius:10px;padding:7px 9px;background:#fff}
