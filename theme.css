@@ -62,7 +62,7 @@ nav.tabs.slider a{padding:8px 16px!important}
 .tgroup{display:flex;flex-wrap:wrap;gap:8px;align-items:center;padding:8px 10px 10px;border-radius:18px;background:rgba(255,255,255,.55);border:1px solid rgba(28,28,30,.10);backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px)}
 .tgroup .tg-l{flex:1 0 100%;font-size:10.5px;font-weight:800;letter-spacing:.14em;text-transform:uppercase;color:var(--gold);padding:0 6px}
 .tgroup .btn{padding:8px 15px;font-size:13px}
-.tgroup.check{border-color:rgba(110,110,115,.35);background:linear-gradient(180deg,rgba(251,231,211,.7),rgba(255,255,255,.55))}
+.tgroup.check{border-color:rgba(110,110,115,.35);background:linear-gradient(180deg,rgba(242,242,244,.9),rgba(255,255,255,.55))}
 .tgroup.export{margin-left:auto}
 .toolbar .chips{margin-bottom:0}
 @media (max-width:760px){.tgroup{flex:1 1 100%}.tgroup.export{margin-left:0}.tgroup .btn{flex:1}}
