@@ -554,6 +554,7 @@ thead th,.regtbl th{z-index:6}tbody .slider,tbody .seg-ind{z-index:0}
       <a href="#participants" data-v="participants">Players</a>
       <a href="#scores" data-v="scores">Leaderboard</a>
       <a href="#setup" data-v="setup">Tournament setup</a>
+      <a href="#schedule" data-v="schedule">Schedule</a>
     </nav>
     <div class="who"><span class="pill done">Live</span><span class="em" id="whoEmail"></span><button class="btn btn-ghost" id="signOut" style="padding:6px 12px;font-size:12px">Sign out</button></div>
   </div></header>
@@ -563,6 +564,7 @@ thead th,.regtbl th{z-index:6}tbody .slider,tbody .seg-ind{z-index:0}
     <section class="view hidden" id="v-participants"></section>
     <section class="view hidden" id="v-scores"></section>
     <section class="view hidden" id="v-setup"></section>
+    <section class="view hidden" id="v-schedule"></section>
     
   </main>
 </div>
@@ -855,6 +857,83 @@ function wirePicker(root, onPick, withAll){
   }));
 }
 
+/* ---------- tee-time schedule (admin only; never shown to players) ---------- */
+const SC = { city: null, day: 1, round: 1, groups: null, key: "", dirty: false };
+const hm = t => t ? String(t).slice(0, 5) : "";
+const addMin = (t, m) => { const [h, mi] = t.split(":").map(Number), x = h * 60 + mi + m; return `${String(Math.floor(x / 60) % 24).padStart(2, "0")}:${String(x % 60).padStart(2, "0")}`; };
+async function renderSchedule(){
+  const v = $("#v-schedule"), L = legs();
+  if(!L.length){ v.innerHTML = `<div class="h-row"><h2>Schedule</h2></div><div class="hr"></div><div class="empty"><h3>No tournaments yet</h3><p>Create a tournament first.</p></div>`; return; }
+  if(SC.city == null || !cityById(SC.city)) SC.city = (S.setupCity && cityById(S.setupCity) ? S.setupCity : (L.find(c => c.status !== "completed") || L[0]).id);
+  const c = cityById(SC.city); if(SC.day > nDays(c)) SC.day = 1; if(SC.round > (c.rounds_count || 1)) SC.round = 1;
+  const key = `${c.id}|${SC.day}|${SC.round}`;
+  if(SC.key !== key){ SC.key = key; SC.dirty = false;
+    const { data, error } = await supabaseClient.from("tee_groups").select("*").eq("city_id", c.id).eq("day", SC.day).eq("round", SC.round).order("group_no");
+    if(error){ toast(error.message); SC.groups = []; } else SC.groups = data.map(g => ({ time: hm(g.start_time), hole: g.start_hole, members: [...g.members], note: g.note || "" })); }
+  const ready = isReady(c) || started(c), ps = playersIn(c.id).filter(p => nDays(c) <= 1 || (p.play_day || 1) === SC.day).sort((a,b) => a.full_name.localeCompare(b.full_name));
+  const inGroup = new Set(SC.groups.flatMap(g => g.members)), free = ps.filter(p => !inGroup.has(p.id));
+  const name = id => S.players.find(p => p.id === id)?.full_name || "?";
+  const size = Math.max(4, ...SC.groups.map(g => g.members.length));
+  const sel = (gi, si, id) => `<select class="scp" data-g="${gi}" data-s="${si}"><option value="">—</option>${id ? `<option value="${id}" selected>${esc(name(id))}</option>` : ""}${free.map(p => `<option value="${p.id}">${esc(p.full_name)}${p.playing_handicap != null ? ` (${p.playing_handicap})` : ""}</option>`).join("")}</select>`;
+  v.innerHTML = `
+    <div class="h-row"><h2>Schedule</h2><span class="sub">Tee times and playing groups · admin only, players never see this page</span></div><div class="hr"></div>
+    ${pickerHTML("scPk", c.id, false)}
+    ${nDays(c) > 1 || (c.rounds_count || 1) > 1 ? `<div class="toolbar">${nDays(c) > 1 ? `<div class="seg" id="scDay">${Array.from({length: nDays(c)}, (_, i) => `<button type="button" data-d="${i+1}" class="${SC.day===i+1?"on":""}">Day ${i+1} · ${dayDate(c, i+1)}</button>`).join("")}</div>` : ""}${(c.rounds_count || 1) > 1 ? `<div class="seg" id="scRound">${Array.from({length: c.rounds_count}, (_, i) => `<button type="button" data-r="${i+1}" class="${SC.round===i+1?"on":""}">Round ${i+1}</button>`).join("")}</div>` : ""}</div>` : ""}
+    ${!ready ? `<div class="panel"><h3>Finish tournament setup first</h3><p class="hint">The schedule opens once the format, course card and players are set up for ${esc(c.name)}.</p><button class="btn btn-primary" id="scGoSetup">Go to Tournament setup</button></div>` : `
+    <div class="panel"><h3>Make groups automatically</h3><p class="hint">${ps.length} player${ps.length===1?"":"s"} ${nDays(c) > 1 ? `on Day ${SC.day}` : "in this tournament"}. Groups are filled in the order you choose; you can swap anyone afterwards.</p>
+      <div class="scauto"><label>Players per group<select id="scSize">${[2,3,4,5].map(n => `<option ${n===4?"selected":""}>${n}</option>`).join("")}</select></label>
+        <label>First tee time<input id="scStart" type="time" value="${SC.groups[0]?.time || "07:30"}"></label>
+        <label>Minutes between groups<input id="scGap" type="number" min="0" max="60" value="10"></label>
+        <label>Start<select id="scMode"><option value="1">All from hole 1</option><option value="2">Split: holes 1 and 10</option><option value="shotgun">Shotgun (every group on a different hole, same time)</option></select></label>
+        <label>Order<select id="scOrder"><option value="hcp">By handicap (low to high)</option><option value="mix">Mixed handicaps in each group</option><option value="alpha">Alphabetical</option><option value="random">Random</option>${(c.format?.team_format || "none") !== "none" ? `<option value="team">Keep teams together</option>` : ""}</select></label>
+        <button class="btn btn-primary" id="scMake">Make groups</button></div></div>
+    <div class="panel"><div class="h-row" style="margin:0 0 8px"><h3 style="margin:0">Tee sheet</h3><span class="sp" style="flex:1"></span><button class="btn btn-ghost" id="scAdd">+ Add group</button><button class="btn btn-ghost" id="scCsv">Export CSV</button><button class="btn btn-ghost" id="scPrint">Print</button><button class="btn btn-primary" id="scSave">${SC.dirty ? "Save schedule •" : "Save schedule"}</button></div>
+      ${SC.groups.length ? `<div style="overflow-x:auto"><table class="sct"><thead><tr><th>Group</th><th>Time</th><th>Hole</th>${Array.from({length: size}, (_, i) => `<th>Player ${i+1}</th>`).join("")}<th></th></tr></thead><tbody>
+        ${SC.groups.map((g, gi) => `<tr><td class="num"><b>${gi+1}</b></td><td><input class="sct-t" data-g="${gi}" type="time" value="${g.time}"></td><td><input class="sct-h" data-g="${gi}" type="number" min="1" max="${c.holes_count || 18}" value="${g.hole}"></td>
+          ${Array.from({length: size}, (_, si) => `<td>${sel(gi, si, g.members[si])}</td>`).join("")}<td><button type="button" class="rm" data-rm="${gi}" aria-label="Remove group ${gi+1}">×</button></td></tr>`).join("")}</tbody></table></div>`
+        : `<p class="muted">No groups yet. Use <b>Make groups</b> above, or add them one by one.</p>`}
+      <p class="hint" style="margin-top:10px">${free.length ? `<b>Not in a group yet (${free.length}):</b> ${free.map(p => esc(p.full_name)).join(", ")}` : ps.length ? "✓ Every player is in a group." : ""}</p></div>`}`;
+  wirePicker($("#scPk"), id => { if(id == null){ toast("No tournaments match those filters"); return; } if(SC.dirty && !confirm("Discard unsaved schedule changes?")) return renderSchedule(); SC.city = id; SC.key = ""; renderSchedule(); }, false);
+  v.querySelectorAll("#scDay button").forEach(b => b.addEventListener("click", () => { if(SC.dirty && !confirm("Discard unsaved schedule changes?")) return; SC.day = +b.dataset.d; renderSchedule(); }));
+  v.querySelectorAll("#scRound button").forEach(b => b.addEventListener("click", () => { if(SC.dirty && !confirm("Discard unsaved schedule changes?")) return; SC.round = +b.dataset.r; renderSchedule(); }));
+  $("#scGoSetup")?.addEventListener("click", () => { S.setupCity = c.id; location.hash = "setup"; });
+  if(!ready) return;
+  const touch = () => { SC.dirty = true; renderSchedule(); };
+  $("#scMake").addEventListener("click", () => {
+    if(SC.groups.length && !confirm("Replace the current groups with new ones?")) return;
+    const n = +$("#scSize").value, gap = +$("#scGap").value || 0, mode = $("#scMode").value, order = $("#scOrder").value, t0 = $("#scStart").value || "07:30";
+    let list = ps.slice(); const h = p => p.playing_handicap ?? p.handicap_index ?? 99;
+    if(order === "hcp") list.sort((a,b) => h(a) - h(b));
+    if(order === "random") for(let i = list.length - 1; i > 0; i--){ const j = Math.floor(Math.random() * (i + 1)); [list[i], list[j]] = [list[j], list[i]]; }
+    let chunks = [];
+    if(order === "team"){ const by = new Map(); list.forEach(p => { const k = (p.team || "").trim() || "~" + p.id; by.set(k, [...(by.get(k) || []), p]); }); chunks = [...by.values()]; }
+    else if(order === "mix"){ list.sort((a,b) => h(a) - h(b)); const k = Math.ceil(list.length / n); chunks = Array.from({length: k}, () => []); list.forEach((p, i) => { const row = Math.floor(i / k), col = row % 2 ? k - 1 - (i % k) : i % k; chunks[col].push(p); }); }
+    else for(let i = 0; i < list.length; i += n) chunks.push(list.slice(i, i + n));
+    const holes = c.holes_count || 18;
+    SC.groups = chunks.map((g, i) => mode === "shotgun" ? { time: t0, hole: (i % holes) + 1, members: g.map(p => p.id) }
+      : mode === "2" ? { time: addMin(t0, Math.floor(i / 2) * gap), hole: i % 2 ? Math.min(10, holes) : 1, members: g.map(p => p.id) }
+      : { time: addMin(t0, i * gap), hole: 1, members: g.map(p => p.id) });
+    touch();
+  });
+  $("#scAdd").addEventListener("click", () => { const last = SC.groups[SC.groups.length - 1]; SC.groups.push({ time: last ? addMin(last.time || "07:30", 10) : "07:30", hole: 1, members: [] }); touch(); });
+  v.querySelectorAll("[data-rm]").forEach(b => b.addEventListener("click", () => { SC.groups.splice(+b.dataset.rm, 1); touch(); }));
+  v.querySelectorAll(".sct-t").forEach(i => i.addEventListener("change", () => { SC.groups[+i.dataset.g].time = i.value; SC.dirty = true; $("#scSave").textContent = "Save schedule •"; }));
+  v.querySelectorAll(".sct-h").forEach(i => i.addEventListener("change", () => { SC.groups[+i.dataset.g].hole = Math.max(1, +i.value || 1); SC.dirty = true; $("#scSave").textContent = "Save schedule •"; }));
+  v.querySelectorAll(".scp").forEach(sl => sl.addEventListener("change", () => { const g = SC.groups[+sl.dataset.g], si = +sl.dataset.s;
+    const m = g.members.slice(); m[si] = sl.value ? +sl.value : undefined; g.members = m.filter(x => x != null); touch(); }));
+  $("#scSave").addEventListener("click", async e => { const b = e.currentTarget; b.disabled = true;
+    const del = await supabaseClient.from("tee_groups").delete().eq("city_id", c.id).eq("day", SC.day).eq("round", SC.round);
+    if(del.error){ b.disabled = false; return toast(del.error.message); }
+    const rows = SC.groups.map((g, i) => ({ city_id: c.id, day: SC.day, round: SC.round, group_no: i + 1, start_time: g.time || null, start_hole: g.hole || 1, members: g.members }));
+    if(rows.length){ const { error } = await supabaseClient.from("tee_groups").insert(rows); if(error){ b.disabled = false; return toast(error.message); } }
+    SC.dirty = false; SC.key = ""; toast(`Schedule saved · ${rows.length} group${rows.length===1?"":"s"}`); renderSchedule(); });
+  const csvRows = () => [["Group","Time","Hole",...Array.from({length: size}, (_, i) => `Player ${i+1}`)], ...SC.groups.map((g, i) => [i+1, g.time, g.hole, ...Array.from({length: size}, (_, si) => g.members[si] ? name(g.members[si]) : "")])];
+  $("#scCsv").addEventListener("click", () => { const csv = csvRows().map(r => r.map(x => `"${String(x ?? "").replace(/"/g, '""')}"`).join(",")).join("\n");
+    const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([csv], { type: "text/csv" })); a.download = `${c.name} - tee sheet${nDays(c)>1?` - Day ${SC.day}`:""}.csv`; a.click(); });
+  $("#scPrint").addEventListener("click", () => { const w = window.open("", "_blank"); if(!w) return toast("Allow pop-ups to print");
+    w.document.write(`<title>${esc(c.name)} · tee sheet</title><style>body{font:14px system-ui;margin:24px;color:#1c1c1e}h1{font-size:20px;margin:0 0 4px}p{color:#6e6e73;margin:0 0 16px}table{border-collapse:collapse;width:100%}th,td{border:1px solid #d1d1d6;padding:8px;text-align:left}th{background:#1c1c1e;color:#fff}</style><h1>${esc(c.name)} · Tee sheet</h1><p>${nDays(c)>1?`Day ${SC.day} · ${dayDate(c, SC.day)} · `:range(c)+" · "}${esc(c.venue || "")}${(c.rounds_count||1)>1?` · Round ${SC.round}`:""}</p><table>${csvRows().map((r, i) => `<tr>${r.map(x => i ? `<td>${esc(String(x ?? ""))}</td>` : `<th>${esc(x)}</th>`).join("")}</tr>`).join("")}</table>`);
+    w.document.close(); w.print(); });
+}
 function renderParticipants(){
   const v = $("#v-participants");
   v.innerHTML = `
@@ -2661,7 +2740,7 @@ $("#plForm").addEventListener("submit", async e => {
   }catch(err){ msg.textContent = err.message || "Could not add the player"; }
   finally{ btn.disabled = false; }
 });
-const VIEWS = ["dashboard","participants","scores","setup"];
+const VIEWS = ["dashboard","participants","scores","setup","schedule"];
 document.addEventListener("click", e => {
   const row = e.target.closest("[data-pid]");
   if(row && !e.target.closest("a, button, input, label, select")){ e.stopPropagation(); openCard(+row.dataset.pid); }
@@ -2672,7 +2751,7 @@ function route(){
   const v = VIEWS.includes(location.hash.slice(1)) ? location.hash.slice(1) : "dashboard";
   VIEWS.forEach(x => $("#v-"+x).classList.toggle("hidden", x!==v));
   document.querySelectorAll("nav.tabs a").forEach(a => a.classList.toggle("on", a.dataset.v===v));
-  ({dashboard:renderDashboard, participants:renderParticipants, scores:renderScores, setup:renderSetup})[v]();
+  ({dashboard:renderDashboard, participants:renderParticipants, scores:renderScores, setup:renderSetup, schedule:renderSchedule})[v]();
   window.scrollTo(0,0);
 }
 window.addEventListener("hashchange", route);

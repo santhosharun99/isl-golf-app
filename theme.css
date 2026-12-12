@@ -112,3 +112,11 @@ dialog,dialog.ckdlg{background:#fff!important;backdrop-filter:none!important}
 .tc-photos .btn{font-size:12.5px;padding:6px 12px}
 .tc-photos .btn:disabled{opacity:.45;cursor:not-allowed}
 .hp select.teein,.teeall{font:inherit;font-size:13.5px;border:1px solid #d1d1d6;border-radius:10px;padding:7px 9px;background:#fff}
+
+.scauto{display:flex;flex-wrap:wrap;gap:12px;align-items:flex-end}
+.scauto label{display:grid;gap:6px;font-size:12px;font-weight:600;color:#6e6e73}
+.scauto input,.scauto select,.sct input,.sct select{font:inherit;font-size:13.5px;border:1px solid #d1d1d6;border-radius:10px;padding:7px 9px;background:#fff;min-width:0}
+.sct{width:100%;border-collapse:collapse}.sct th{background:#1c1c1e;color:#fff;text-align:left;padding:8px;font-size:12.5px}
+.sct td{padding:6px;border-bottom:1px solid #e5e5ea}.sct-h{width:64px}.sct select{min-width:150px}
+.sct .rm{border:0;background:#fde8e6;color:#b3261e;border-radius:50%;width:30px;height:30px;cursor:pointer;font-size:16px}
+.bulk{display:flex;flex-wrap:wrap;align-items:center;gap:8px}.bulk .teeall{max-width:100%}
