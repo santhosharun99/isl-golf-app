@@ -489,10 +489,7 @@ function save(h, v, tr, HC = false){
 /* ---------- leaderboard ---------- */
 function renderLeaderboard(){
   if(isHcpPhase()){
-    const strokeLb = ["stroke","eclectic","erado"].includes(F.scoring) || (K && K.rank);
-  const hcpOf = r => F.handicap==="none" ? 0 : r.sc.played ? (r.sc.hcpKnown ? r.sc.hcp : "~" + r.sc.hcp) : (F.handicap==="admin" ? (r.playing_handicap ?? "–") : "–");
-  const netOf = r => { if(!r.sc.played) return "–"; const h = F.handicap==="none" ? 0 : r.sc.hcp; return r.sc.complete ? r.sc.gross - (h || 0) : `${r.sc.gross - (h || 0)}*`; };
-  $("#v-leaderboard").innerHTML = `<div class="phasebar"><span class="step on">1 · Handicap round</span><span class="step">2 · Full game</span></div>
+    $("#v-leaderboard").innerHTML = `<div class="phasebar"><span class="step on">1 · Handicap round</span><span class="step">2 · Full game</span></div>
       <div class="empty"><h2>Leaderboard opens with the full game</h2><p>The handicap round is in progress. Once every player has a handicap, the organiser starts the full game and the live leaderboard appears here.</p>
       <p><a href="#scorecard" class="go">${P.hcp_mode === "super36" ? (P.s36_handicap != null ? `Your Super 36 handicap: ${P.s36_handicap} ✓` : "Enter your Super 36 handicap card →") : `Your handicap: ${P.playing_handicap ?? "to be confirmed"}`}</a></p></div>`;
     return;
@@ -505,6 +502,9 @@ function renderLeaderboard(){
   const myCats0 = CATS.filter(k => G.inCategory(k, meP, basis));   // players only see the categories they play in
   if(LBCAT !== "all" && !myCats0.some(k => k.id === LBCAT)) LBCAT = "all";
   const K = myCats0.find(k => k.id === LBCAT);
+  const strokeLb = ["stroke","eclectic","erado"].includes(F.scoring) || (K && K.rank);
+  const hcpOf = r => F.handicap==="none" ? 0 : r.sc.played ? (r.sc.hcpKnown ? r.sc.hcp : "~" + r.sc.hcp) : (F.handicap==="admin" ? (r.playing_handicap ?? "–") : "–");
+  const netOf = r => { if(!r.sc.played) return "–"; const h = F.handicap==="none" ? 0 : r.sc.hcp; return r.sc.complete ? r.sc.gross - (h || 0) : `${r.sc.gross - (h || 0)}*`; };
   const players = players0.filter(p => (DAYS <= 1 || LBDAY === "all" || (p.play_day || 1) === +LBDAY) && (!K || G.inCategory(K, p, basis)));
   const myCats = myCats0;
   const catTabs = myCats.length ? `<div class="cattabs"><button type="button" data-cat="all" class="${LBCAT==="all"?"on":""}">Overall</button>${myCats.map(k => `<button type="button" data-cat="${k.id}" class="${LBCAT===k.id?"on":""} ${myCats.includes(k)?"mine":""}">${esc(k.name)}</button>`).join("")}</div>
