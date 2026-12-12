@@ -648,7 +648,7 @@ async function selectAll(table, columns, order){
 async function loadLive(){
   const [cities, players, scores, holes] = await Promise.all([
     selectAll("cities", "*", "start_date"),
-    selectAll("participants", "id,city_id,full_name,gender,age,mobile,email,home_club,handicap_index,playing_handicap,hcp_mode,s36_handicap,team,play_day,tshirt_size,category,payment_status,accommodation,airport_transfer,registered_at,import_batch", "id"),
+    selectAll("participants", "id,city_id,full_name,gender,age,mobile,email,home_club,handicap_index,playing_handicap,hcp_mode,s36_handicap,team,play_day,tee,tshirt_size,category,payment_status,accommodation,airport_transfer,registered_at,import_batch", "id"),
     selectAll("scores", "*", "participant_id"),
     selectAll("holes", "*", "hole")
   ]);
@@ -883,9 +883,9 @@ function fillParticipants(){
   wirePicker(pk, id => { if(id != null) S.pCity = id; fillParticipants(); }, true);
   const all = S.pCity==="all", rows = filteredPlayers();
   const reg = rows.some(p => p.category || p.tshirt_size || p.payment_status);
-  $("#pHead").innerHTML = `<th>#</th><th>Player</th>${all?"<th>Tournament</th>":""}<th>M/F</th><th>Age</th><th>Day</th><th>Team</th><th>Home club</th><th class="r">HCP index</th><th>Mobile</th><th>Email</th>${reg?"<th>Category</th><th>T-shirt</th><th>Payment</th><th>Accom.</th><th>Transfer</th>":""}${!all && S.ev?.get(S.pCity)?.cards.size ? `<th class="r">${G.metricLabel(fmtOf(cityById(S.pCity)))}</th>` : ""}`;
+  $("#pHead").innerHTML = `<th>#</th><th>Player</th>${all?"<th>Tournament</th>":""}<th>M/F</th><th>Age</th><th>Day</th>${teeAdmin(S.pCity) ? "<th>Tee</th>" : ""}<th>Team</th><th>Home club</th><th class="r">HCP index</th><th>Mobile</th><th>Email</th>${reg?"<th>Category</th><th>T-shirt</th><th>Payment</th><th>Accom.</th><th>Transfer</th>":""}${!all && S.ev?.get(S.pCity)?.cards.size ? `<th class="r">${G.metricLabel(fmtOf(cityById(S.pCity)))}</th>` : ""}`;
   const showNet = !all && !!S.ev?.get(S.pCity)?.cards.size;
-  $("#pBody").innerHTML = rows.map((p,i) => `<tr${hasCard(p) ? ` class="clickable" data-pid="${p.id}" title="View scorecard"` : ""}><td class="muted num">${i+1}</td><td><b>${esc(p.full_name)}</b></td>${all?`<td>${esc(cityById(p.city_id).name)}</td>`:""}<td><select class="genin" data-gp="${p.id}" aria-label="Gender of ${esc(p.full_name)}"><option value="" ${!p.gender?"selected":""}>–</option><option value="M" ${p.gender==="M"?"selected":""}>M</option><option value="F" ${p.gender==="F"?"selected":""}>F</option></select></td><td><input class="agein" data-ap="${p.id}" type="number" min="5" max="110" value="${p.age ?? ""}" placeholder="–" aria-label="Age of ${esc(p.full_name)}"></td><td>${nDays(cityById(p.city_id)) > 1 ? `<select class="dayin" data-dp="${p.id}" aria-label="Day for ${esc(p.full_name)}">${dayOpts(cityById(p.city_id), p.play_day || 1)}</select>` : '<span class="muted">Day 1</span>'}</td><td><input class="teamin" data-tp="${p.id}" value="${esc(p.team||"")}" placeholder="–" maxlength="30" aria-label="Team for ${esc(p.full_name)}"></td><td>${esc(p.home_club)}</td><td class="r num">${p.handicap_index == null ? '<span class="muted">N/A</span>' : Number(p.handicap_index).toFixed(1)}</td><td class="num">${esc(p.mobile)}</td><td><a class="mail" href="mailto:${esc(p.email)}">${esc(p.email)}</a></td>${reg?`<td>${esc(p.category||"")}</td><td>${esc(p.tshirt_size||"")}</td><td>${yn(p.payment_status)}</td><td>${yn(p.accommodation)}</td><td>${yn(p.airport_transfer)}</td>`:""}${showNet?`<td class="r num net">${metricOf(p)}</td>`:""}</tr>`).join("")
+  $("#pBody").innerHTML = rows.map((p,i) => `<tr${hasCard(p) ? ` class="clickable" data-pid="${p.id}" title="View scorecard"` : ""}><td class="muted num">${i+1}</td><td><b>${esc(p.full_name)}</b></td>${all?`<td>${esc(cityById(p.city_id).name)}</td>`:""}<td><select class="genin" data-gp="${p.id}" aria-label="Gender of ${esc(p.full_name)}"><option value="" ${!p.gender?"selected":""}>–</option><option value="M" ${p.gender==="M"?"selected":""}>M</option><option value="F" ${p.gender==="F"?"selected":""}>F</option></select></td><td><input class="agein" data-ap="${p.id}" type="number" min="5" max="110" value="${p.age ?? ""}" placeholder="–" aria-label="Age of ${esc(p.full_name)}"></td><td>${nDays(cityById(p.city_id)) > 1 ? `<select class="dayin" data-dp="${p.id}" aria-label="Day for ${esc(p.full_name)}">${dayOpts(cityById(p.city_id), p.play_day || 1)}</select>` : '<span class="muted">Day 1</span>'}</td>${teeAdmin(S.pCity) ? `<td><select class="teein" data-tp="${p.id}" aria-label="Tee for ${esc(p.full_name)}">${teeOpts(p)}</select></td>` : ""}<td><input class="teamin" data-tp="${p.id}" value="${esc(p.team||"")}" placeholder="–" maxlength="30" aria-label="Team for ${esc(p.full_name)}"></td><td>${esc(p.home_club)}</td><td class="r num">${p.handicap_index == null ? '<span class="muted">N/A</span>' : Number(p.handicap_index).toFixed(1)}</td><td class="num">${esc(p.mobile)}</td><td><a class="mail" href="mailto:${esc(p.email)}">${esc(p.email)}</a></td>${reg?`<td>${esc(p.category||"")}</td><td>${esc(p.tshirt_size||"")}</td><td>${yn(p.payment_status)}</td><td>${yn(p.accommodation)}</td><td>${yn(p.airport_transfer)}</td>`:""}${showNet?`<td class="r num net">${metricOf(p)}</td>`:""}</tr>`).join("")
     || `<tr><td colspan="8" class="muted" style="padding:28px;text-align:center">${
         S.pQuery.trim() ? `No players match “${esc(S.pQuery)}”.`
         : (!all && regOf(cityById(S.pCity))==="not_open") ? `Registration for ${esc(cityById(S.pCity).name)} (${range(cityById(S.pCity))}) opens closer to the event. Players will appear here as they register.`
@@ -1557,6 +1557,13 @@ function renderSetup(){
         <div class="tees"><span class="tl">Tees</span><div id="teeEd" class="teelist"></div><button type="button" class="btn btn-ghost addtee" id="teeAdd">+ Add tee</button></div>
         <div style="overflow-x:auto"><table class="ct"><thead><tr id="ctHead"></tr></thead><tbody id="ctBody"></tbody></table></div>
         <div class="actions"><span class="msg" id="ctMsg"></span><button class="btn btn-ghost" id="ctFill">Fill blanks with a standard layout</button><button class="btn btn-primary" id="ctSave">Save course</button></div>
+      </div>
+      <div class="panel" id="teePanel"><h3>Player tees</h3><p class="hint">Decide which tee each player plays from. When the organiser sets it, players just see their tee on the card and can't change it.</p>
+        ${(() => { const F0 = c.format || {}, TS = (Array.isArray(c.tees) && c.tees.length ? c.tees : [{key:"black",name:"Black"},{key:"blue",name:"Blue"}]); const opt = v => TS.map(t => `<option value="${t.key}" ${v===t.key?"selected":""}>${esc(t.name)}</option>`).join("");
+          return `<div class="ckdlg-fields tnf"><label>Who picks the tee<select id="teeMode"><option value="admin" ${F0.tee_mode!=="player"?"selected":""}>Organiser assigns tees (recommended)</option><option value="player" ${F0.tee_mode==="player"?"selected":""}>Players choose their own tee</option></select></label>
+          <div class="tn2"><label>Default tee for men<select id="teeMen">${opt(F0.tee_men || TS[0].key)}</select></label><label>Default tee for women<select id="teeWomen">${opt(F0.tee_women || TS[TS.length-1].key)}</select></label></div></div>
+          <p class="hint" style="margin-top:8px">Every player gets the default for their gender. To give someone a different tee, change it in the <b>Tee</b> column on the Players page.</p>
+          <div class="actions"><span class="msg" id="teeMsg"></span><button class="btn btn-primary" id="teeSave" data-cid="${c.id}">Save tees</button></div>`; })()}
       </div>
     </div>
     <div class="hpwide"><div class="panel" id="catPanel"><h3>Prize categories</h3><p class="hint">Who competes against whom for prizes, across the whole tournament (all days). The <b>Overall</b> leaderboard is always there; add as many extra categories as you like. Players and admins see a tab for each.</p>
@@ -2552,7 +2559,7 @@ function drawReg(){
       const logins = added.length ? await makeLogins(added) : [];
       const noLogin = logins.filter(x => !x.ok);
       $("#impDialog").close();
-      S.players = await selectAll("participants", "id,city_id,full_name,gender,age,mobile,email,home_club,handicap_index,playing_handicap,hcp_mode,s36_handicap,team,play_day,tshirt_size,category,payment_status,accommodation,airport_transfer,registered_at,import_batch", "id");
+      S.players = await selectAll("participants", "id,city_id,full_name,gender,age,mobile,email,home_club,handicap_index,playing_handicap,hcp_mode,s36_handicap,team,play_day,tee,tshirt_size,category,payment_status,accommodation,airport_transfer,registered_at,import_batch", "id");
       S.pCity = RG.city; renderParticipants();
       toast(`${added.length} new player${added.length===1?"":"s"} added with logins${nu?` · ${nu} updated`:""}${failed.length?` · ${failed.length} skipped`:""}`);
       if(noLogin.length) alert(`Players added, but ${noLogin.length} login${noLogin.length>1?"s":""} couldn't be created:\n\n${noLogin.map(x => x.email + ": " + x.error).join("\n")}`);
@@ -2606,6 +2613,18 @@ async function makeLogins(list){   // list of {email, full_name, mobile}; passwo
   }
   return out;
 }
+function teeAdmin(cid){ const c = cid && cid !== "all" ? cityById(+cid) : null; return !!c && (c.format || {}).tee_mode !== "player"; }
+function teesOf(c){ return Array.isArray(c?.tees) && c.tees.length ? c.tees : [{key:"black",name:"Black"},{key:"blue",name:"Blue"}]; }
+function defaultTee(c, p){ const F0 = c.format || {}, T = teesOf(c); return p.gender === "F" ? (F0.tee_women || T[T.length-1].key) : (F0.tee_men || T[0].key); }
+function teeOpts(p){ const c = cityById(p.city_id), d = defaultTee(c, p); return teesOf(c).map(t => `<option value="${t.key}" ${(p.tee || d) === t.key ? "selected" : ""}>${esc(t.name)}${!p.tee && t.key === d ? " (default)" : ""}</option>`).join(""); }
+document.addEventListener("change", async e => { const t = e.target.closest?.(".teein"); if(!t) return;
+  const p = S.players.find(x => x.id === +t.dataset.tp), c = cityById(p.city_id), v = t.value === defaultTee(c, p) ? null : t.value;
+  const { error } = await supabaseClient.from("participants").update({ tee: v }).eq("id", p.id); if(error){ toast(error.message); return; }
+  p.tee = v; toast(`${p.full_name} plays from ${teesOf(c).find(x => x.key === t.value)?.name || t.value}`); });
+document.addEventListener("click", async e => { const b = e.target.closest?.("#teeSave"); if(!b) return;
+  const c = cityById(+b.dataset.cid), fmt = { ...(c.format || {}), tee_mode: $("#teeMode").value, tee_men: $("#teeMen").value, tee_women: $("#teeWomen").value };
+  const { error } = await supabaseClient.from("cities").update({ format: fmt }).eq("id", c.id); const m = $("#teeMsg");
+  if(error){ m.className = "msg err"; m.textContent = error.message; return; } c.format = fmt; m.className = "msg ok"; m.textContent = "Saved"; toast(fmt.tee_mode === "admin" ? "Tees set by the organiser" : "Players choose their own tee"); });
 function openPlayer(pid){
   const d = $("#plDialog"), L = legs(); if(!L.length){ toast("Create a tournament first"); return; }
   $("#plTn").innerHTML = L.map(c => `<option value="${c.id}">${esc(c.name)} · ${range(c)}</option>`).join("");

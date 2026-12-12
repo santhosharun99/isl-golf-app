@@ -75,6 +75,7 @@ main{max-width:900px;margin:0 auto;padding:16px 16px 60px}
 .st.ok{color:var(--olive)}.st.err{color:var(--red)}
 .tdot{display:inline-block;width:9px;height:9px;border-radius:50%;margin-right:5px;vertical-align:middle;box-shadow:0 0 0 1px rgba(255,255,255,.5),0 0 0 2px rgba(0,0,0,.12)}
 .teepick{display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin-bottom:10px}
+.teefix{display:inline-flex;align-items:center;gap:6px;font-size:13px;border:1px solid var(--forest);border-radius:6px;padding:5px 11px;background:#fff}.teepick em{font-style:normal;font-size:12px;color:var(--muted)}
 .teepick>span{font-size:12px;font-weight:600;color:var(--muted);margin-right:2px}
 .teepick button{font:inherit;font-size:12.5px;font-weight:600;border:1px solid var(--line);background:#fff;color:var(--ink);border-radius:999px;padding:6px 11px;cursor:pointer}
 .teepick button.on{border-color:var(--forest);box-shadow:inset 0 0 0 1px var(--forest);background:var(--sage-2)}
@@ -287,7 +288,7 @@ async function boot(){
     t.innerHTML = E.map(e => `<option value="${e.id}" ${e.id===pid?"selected":""}>${esc(e.name)} · ${e.status==="live"?"Live":e.status==="completed"?"Completed":"Upcoming"}</option>`).join("");
     t.addEventListener("change", () => { try{ localStorage.setItem("isl.entry", t.value); }catch{} location.reload(); }); }
   const [pr, cr, hr, sr, hc] = await Promise.all([
-    sb.from("participants").select("id,full_name,home_club,handicap_index,playing_handicap,city_id,hcp_mode,s36_handicap,team,play_day,gender,age").eq("id", pid).single(),
+    sb.from("participants").select("id,full_name,home_club,handicap_index,playing_handicap,city_id,hcp_mode,s36_handicap,team,play_day,gender,age,tee").eq("id", pid).single(),
     sb.from("cities").select("*").eq("id", me.player.city_id).single(),
     sb.from("holes").select("*").eq("city_id", me.player.city_id).order("hole"),
     sb.from("hole_scores").select("round,hole,strokes").eq("participant_id", pid),
@@ -365,7 +366,9 @@ function renderScorecard(){
   const open = city.scoring_open && (HC ? true : !isHcpPhase()) && (HC || myDay.ok) && !ver;
   const sc = HC ? G.scorePlayer(FN, course(), 1, hcard, {}) : mine(), rd = sc.rounds[R-1], hc = HC ? s36Box(rd) : hcpCard(sc);
   const tees = (Array.isArray(city.tees) && city.tees.length) ? city.tees : [{key:"black",name:"Black",color:"#1b1b1b"},{key:"blue",name:"Blue",color:"#2b5fb8"}];
-  if(!TEE || !tees.some(t => t.key === TEE)){ try{ TEE = localStorage.getItem("igc.tee." + city.id); }catch(e){} if(!tees.some(t => t.key === TEE)) TEE = tees[0].key; }
+  const F0 = city.format || {}, teeFixed = F0.tee_mode !== "player";
+  if(teeFixed){ const d = P.gender === "F" ? (F0.tee_women || tees[tees.length-1].key) : (F0.tee_men || tees[0].key); TEE = tees.some(t => t.key === P.tee) ? P.tee : tees.some(t => t.key === d) ? d : tees[0].key; }
+  else if(!TEE || !tees.some(t => t.key === TEE)){ try{ TEE = localStorage.getItem("igc.tee." + city.id); }catch(e){} if(!tees.some(t => t.key === TEE)) TEE = tees[0].key; }
   const yd = (h, k) => { const y = h.yards && Object.keys(h.yards).length ? h.yards : {black:h.black_yards, blue:h.blue_yards}; return y[k]; };
   const tcls = t => `tc ${t.key === TEE ? "sel" : ""}`;
   const showPts = HC ? ["s36","stableford36"].includes(F.hcp_round || "s36") : FN.scoring !== "stroke";
@@ -392,7 +395,8 @@ function renderScorecard(){
     <div class="hcp"><div class="v num">${hc.v}</div><p><b>${hc.title}</b><small>${hc.sub}</small></p><span class="lock">${hc.lock}</span></div>
     ${roundTabs}
     <div class="stats" id="stats"></div>
-    ${tees.length > 1 ? `<div class="teepick"><span>Your tee</span>${tees.map(t => `<button type="button" data-t="${t.key}" class="${t.key===TEE?"on":""}"><span class="tdot" style="background:${t.color}"></span>${esc(t.name)}</button>`).join("")}</div>` : ""}
+    ${tees.length > 1 && teeFixed ? (() => { const t = tees.find(x => x.key === TEE); return `<div class="teepick fixed"><span>Your tee</span><b class="teefix"><span class="tdot" style="background:${t.color}"></span>${esc(t.name)}</b><em>set by the organiser</em></div>`; })() : ""}
+    ${tees.length > 1 && !teeFixed ? `<div class="teepick"><span>Your tee</span>${tees.map(t => `<button type="button" data-t="${t.key}" class="${t.key===TEE?"on":""}"><span class="tdot" style="background:${t.color}"></span>${esc(t.name)}</button>`).join("")}</div>` : ""}
     <div class="card"><table>
       <thead><tr><th>Hole</th>${tees.map(t => `<th class="${tcls(t)}"><span class="tdot" style="background:${t.color}"></span>${esc(t.name)}</th>`).join("")}<th>Par</th><th>Idx</th><th>Your score</th><th>${showPts ? ptsHead : ""}</th></tr></thead>
       <tbody>${body}</tbody>
