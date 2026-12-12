@@ -3,7 +3,7 @@
 
 :root{
   --navy:#1c1c1e; --navy-2:#3a3a3c; --sunset:#6e6e73; --sunset-2:#6e6e73; --cream:#f2f2f4; --fairway:#3a3a3c;
-  --forest:#1c1c1e; --gold:#6e6e73; --gold-soft:#f2f2f4; --olive:#16924F; --muted:#6e6e73; --ink:#10241A;
+  --forest:#1c1c1e; --gold:#6e6e73; --gold-soft:#f2f2f4; --olive:#2c2c2e; --muted:#6e6e73; --ink:#1c1c1e;
   --serif:'Fraunces',Georgia,serif; --sans:'Plus Jakarta Sans',system-ui,-apple-system,Segoe UI,sans-serif;
   --glass:rgba(255,255,255,.86); --glass-strong:rgba(255,255,255,.94); --ring:rgba(28,28,30,.10);
 }
@@ -32,7 +32,7 @@ table thead th,.tablewrap thead th{background:var(--navy)!important;color:#fff!i
 .btn-primary:hover:not(:disabled){box-shadow:0 10px 22px -10px rgba(28,28,30,.9)}
 .btn-ghost{background:rgba(255,255,255,.72)!important;color:var(--navy)!important;border:1px solid rgba(28,28,30,.14)!important}
 .btn-ghost:hover:not(:disabled){background:#fff!important;border-color:rgba(28,28,30,.28)!important;box-shadow:0 6px 14px -10px rgba(28,28,30,.6)}
-.btn-accent{background:linear-gradient(180deg,var(--sunset-2),var(--sunset))!important;color:#2a1a0c!important;border:0!important}
+.btn-accent{background:linear-gradient(180deg,var(--sunset-2),var(--sunset))!important;color:#1c1c1e!important;border:0!important}
 a{color:var(--navy)}
 
 /* ---------- sliding selectors (tabs, city chips, toggles) ---------- */
@@ -105,7 +105,7 @@ dialog,dialog.ckdlg{background:#fff!important;backdrop-filter:none!important}
 .stbox{background:#fff;border:1px solid #e5e5ea;border-radius:14px;padding:14px 18px;margin:14px 0 18px}
 .stbox .st-top{display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap;font-size:14px}
 .stbox .st-top span{color:#6e6e73}
-.stbox .st-bar{height:10px;background:#EEF2EC;border-radius:99px;overflow:hidden;margin:10px 0 8px}
+.stbox .st-bar{height:10px;background:#efeff1;border-radius:99px;overflow:hidden;margin:10px 0 8px}
 .stbox .st-bar i{display:block;height:100%;border-radius:99px;transition:width .4s}
 .stbox .st-note{font-size:12.5px;color:#6e6e73}
 .tc-photos{margin-top:8px;border-top:1px dashed #e5e5ea;padding-top:8px}
