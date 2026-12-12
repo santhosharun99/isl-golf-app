@@ -15,9 +15,9 @@ function show(){
     ? 'Tap <svg width="14" height="16" viewBox="0 0 14 18" aria-label="Share"><path d="M7 1v11M3 5l4-4 4 4M1 9v8h12V9" fill="none" stroke="currentColor" stroke-width="1.6"/></svg> Share, then <b>Add to Home Screen</b>'
     : "Full screen, own icon, opens straight to your scorecard"}</span></div>${ios ? "" : '<button type="button" class="go">Install</button>'}<button type="button" class="x" aria-label="Dismiss">×</button>`;
   const css = document.createElement("style");
-  css.textContent = `#islInstall{position:fixed;left:12px;right:12px;bottom:calc(12px + env(safe-area-inset-bottom));z-index:80;display:flex;align-items:center;gap:10px;background:#fff;border:1px solid #DCE4D6;border-radius:14px;padding:10px 12px;box-shadow:0 10px 30px rgba(38,66,43,.18);font:13px Inter,system-ui,sans-serif;color:#2A3A2C;max-width:520px;margin:0 auto}
-#islInstall img{width:40px;height:40px;border-radius:10px;flex:none}#islInstall div{flex:1;line-height:1.35}#islInstall b{color:#26422B}#islInstall span{display:block;color:#566559;font-size:12px}#islInstall svg{vertical-align:-3px;color:#2f6d80}
-#islInstall .go{font:inherit;font-weight:600;border:0;border-radius:999px;background:#26422B;color:#fff;padding:8px 14px;cursor:pointer}#islInstall .x{border:0;background:none;font-size:20px;color:#566559;cursor:pointer;padding:0 4px}`;
+  css.textContent = `#islInstall{position:fixed;left:12px;right:12px;bottom:calc(12px + env(safe-area-inset-bottom));z-index:80;display:flex;align-items:center;gap:10px;background:#fff;border:1px solid #E5E5EA;border-radius:14px;padding:10px 12px;box-shadow:0 10px 30px rgba(28,28,30,.18);font:13px Inter,system-ui,sans-serif;color:#1c1c1e;max-width:520px;margin:0 auto}
+#islInstall img{width:40px;height:40px;border-radius:10px;flex:none}#islInstall div{flex:1;line-height:1.35}#islInstall b{color:#1c1c1e}#islInstall span{display:block;color:#6e6e73;font-size:12px}#islInstall svg{vertical-align:-3px;color:#3a3a3c}
+#islInstall .go{font:inherit;font-weight:600;border:0;border-radius:999px;background:#1c1c1e;color:#fff;padding:8px 14px;cursor:pointer}#islInstall .x{border:0;background:none;font-size:20px;color:#6e6e73;cursor:pointer;padding:0 4px}`;
   document.head.appendChild(css); document.body.appendChild(el);
   el.querySelector(".x").onclick = () => { try{ localStorage.setItem("isl.installHint", "no"); }catch(e){} el.remove(); };
   const go = el.querySelector(".go"); if(go) go.onclick = async () => { deferred.prompt(); await deferred.userChoice; deferred = null; el.remove(); };
