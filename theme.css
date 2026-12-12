@@ -101,3 +101,13 @@ dialog,dialog.ckdlg{background:#fff!important;backdrop-filter:none!important}
 .auth-gate{background:#F5F6F3!important}
 .banner .img{display:none!important}
 .tkpis>div{background:#fff!important;border:1px solid #E4E8E2!important;box-shadow:0 1px 2px rgba(16,36,26,.04)!important}
+
+.stbox{background:#fff;border:1px solid #E4E8E2;border-radius:14px;padding:14px 18px;margin:14px 0 18px}
+.stbox .st-top{display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap;font-size:14px}
+.stbox .st-top span{color:#56705E}
+.stbox .st-bar{height:10px;background:#EEF2EC;border-radius:99px;overflow:hidden;margin:10px 0 8px}
+.stbox .st-bar i{display:block;height:100%;border-radius:99px;transition:width .4s}
+.stbox .st-note{font-size:12.5px;color:#56705E}
+.tc-photos{margin-top:8px;border-top:1px dashed #E4E8E2;padding-top:8px}
+.tc-photos .btn{font-size:12.5px;padding:6px 12px}
+.tc-photos .btn:disabled{opacity:.45;cursor:not-allowed}

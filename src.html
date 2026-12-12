@@ -722,6 +722,36 @@ const nDays = c => Math.max(1, c?.days || 1);
 const dayDate = (c, d) => { const x = d0(c.start_date); x.setDate(x.getDate() + d - 1); return `${x.getDate()} ${MON[x.getMonth()]}`; };
 const dayOpts = (c, cur) => Array.from({length: nDays(c)}, (_, i) => `<option value="${i+1}" ${+cur === i+1 ? "selected" : ""}>Day ${i+1} · ${dayDate(c, i+1)}</option>`).join("");
 S.sDay = "all"; S.sCat = "all";
+const fmtBytes = b => b >= 1073741824 ? (b/1073741824).toFixed(2) + " GB" : b >= 1048576 ? (b/1048576).toFixed(1) + " MB" : Math.round(b/1024) + " KB";
+async function loadStorage(){
+  const { data, error } = await supabaseClient.rpc("storage_usage"); if(error){ console.warn(error); return; }
+  S.storage = data; const box = $("#stBox"); if(box) drawStorage();
+  document.querySelectorAll(".tcard").forEach(el => paintPhotoBtn(el, +el.dataset.tid));
+}
+function drawStorage(){
+  const st = S.storage, box = $("#stBox"); if(!box || !st) return;
+  const pct = Math.min(100, st.bytes / st.limit * 100), warn = pct >= 80 ? "#c0392b" : pct >= 60 ? "#F26B0F" : "var(--navy, #0F7A43)";
+  box.innerHTML = `<div class="st-top"><b>Card photo storage</b><span>${fmtBytes(st.bytes)} of ${fmtBytes(st.limit)} used · ${st.files} photo${st.files===1?"":"s"}</span></div>
+    <div class="st-bar"><i style="width:${Math.max(pct, st.bytes ? 1 : 0)}%;background:${warn}"></i></div>
+    <div class="st-note">${pct >= 80 ? "Storage is nearly full: delete photos from finished tournaments below." : "Photos can be deleted per tournament once it is completed and every card is verified. Scores and checks are kept."}</div>`;
+}
+function photoInfo(id){ return (S.storage?.cities || []).find(x => x.city_id === id) || { files: 0, bytes: 0, purgeable: false }; }
+function paintPhotoBtn(el, id){
+  const b = el.querySelector("[data-photos]"); if(!b) return; const c = cityById(id), pi = photoInfo(id);
+  const why = !pi.files ? "No card photos stored for this tournament" : c.status !== "completed" ? "Available once the tournament is marked completed" : !pi.purgeable ? "Available once every player's card is verified" : "";
+  b.textContent = pi.files ? `Delete card photos (${pi.files} · ${fmtBytes(pi.bytes)})` : "No card photos";
+  b.disabled = !!why; b.title = why || "Deletes only the card photos. Scores, verifications and players stay.";
+}
+async function deletePhotos(id){
+  const c = cityById(id), pi = photoInfo(id);
+  if(!pi.purgeable || !pi.files) return;
+  if(!confirm(`Delete all ${pi.files} card photos (${fmtBytes(pi.bytes)}) for ${c.name}?\n\nOnly the photos are removed. All scores, card verifications and players are kept. This can't be undone.`)) return;
+  let paths = [], off = 0;
+  for(;;){ const { data, error } = await supabaseClient.storage.from("scorecards").list(String(id), { limit: 1000, offset: off }); if(error) return toast(error.message); paths.push(...data.map(f => `${id}/${f.name}`)); if(data.length < 1000) break; off += 1000; }
+  for(let i = 0; i < paths.length; i += 100){ const { error } = await supabaseClient.storage.from("scorecards").remove(paths.slice(i, i + 100)); if(error) return toast("Couldn't delete photos: " + error.message); }
+  await supabaseClient.from("card_checks").update({ image_path: null }).eq("city_id", id).not("image_path", "is", null);
+  toast(`${paths.length} card photos deleted from ${c.name} · scores kept`); loadStorage();
+}
 function renderDashboard(){
   const T = legs().slice().sort((x,y) => ({live:0,upcoming:1,completed:2}[x.status] - {live:0,upcoming:1,completed:2}[y.status]) || (x.status==="completed" ? y.start_date.localeCompare(x.start_date) : x.start_date.localeCompare(y.start_date)));
   const nLive = T.filter(c => c.status==="live").length, nUp = T.filter(c => c.status==="upcoming").length, nDone = T.filter(c => c.status==="completed").length;
@@ -732,10 +762,12 @@ function renderDashboard(){
       <div class="tc-facts">${nDays(c)>1?`<span>${nDays(c)} days</span>`:""}${chosenOf(c).has("holes")?`<span>${c.holes_count} holes${c.rounds_count>1?` × ${c.rounds_count} rounds`:""}</span>`:""}${chosenOf(c).has("scoring")?`<span>${esc(G.LABELS.scoring[f.scoring])}${!chosenOf(c).has("basis")?"":f.handicap==="none"||f.basis==="gross"?" · Gross":" · Net"}</span>`:""}<span>${n} player${n===1?"":"s"}</span>${c.scoring_open?'<span class="tc-open">Scoring open</span>':""}${!started(c) ? (() => { const r = readiness(c), n = r.filter(x => x[1]).length; return n === r.length ? '<span class="tc-open">Ready to start</span>' : `<span class="tc-setup">Setup ${n}/${r.length}</span>`; })() : ""}</div>
       <div class="tc-lb">${lb.length ? lb.map(r => `<div><span class="p">${r.tie?"T":""}${r.pos}</span><span class="nm">${esc(r.full_name)}</span><span class="m">${G.fmtMetric(f, r.sc)}</span><span class="t">${r.sc.complete?"F":r.sc.played}</span></div>`).join("") : `<div class="muted">${n ? "No scores yet" : "No players yet — add them in Players"}</div>`}</div>
       <div class="tc-act"><button class="btn btn-primary" data-go="scores">Leaderboard</button><button class="btn btn-ghost" data-go="participants">Players</button><button class="btn btn-ghost" data-go="setup">Setup</button><button class="btn btn-ghost" data-edit="1" title="Edit name, dates, status">Edit</button></div>
+      <div class="tc-photos"><button class="btn btn-ghost btn-sm" data-photos="1" disabled>Card photos…</button></div>
     </div>`; };
   v.innerHTML = `
   <div class="h-row"><h2>Tournaments</h2><button class="btn btn-primary" id="tnNew" style="margin-left:auto">+ New tournament</button></div><div class="hr"></div>
   <div class="tkpis"><div><b>${nLive}</b>Live</div><div><b>${nUp}</b>Upcoming</div><div><b>${nDone}</b>Completed</div><div><b>${S.players.length}</b>Players entered</div></div>
+  <div class="stbox" id="stBox"><div class="st-top"><b>Card photo storage</b><span>Checking…</span></div><div class="st-bar"><i style="width:0"></i></div></div>
   ${T.length ? `<div class="tgrid">${T.map(card).join("")}</div>` : `<div class="empty"><h3>No tournaments yet</h3><p>Create your first tournament, add players, and open scoring. Players then enter their scores hole by hole in the player app.</p><button class="btn btn-primary" id="tnNew2">+ New tournament</button></div>`}`;
   $("#tnNew").addEventListener("click", () => openTournament(null));
   $("#tnNew2")?.addEventListener("click", () => openTournament(null));
@@ -746,7 +778,10 @@ function renderDashboard(){
       if(go === "scores" && !S.ev.get(id) && playersIn(id).length) await loadEvent(id);
       location.hash = go; }));
     el.querySelector("[data-edit]").addEventListener("click", () => openTournament(id));
+    el.querySelector("[data-photos]").addEventListener("click", () => deletePhotos(id));
+    paintPhotoBtn(el, id);
   });
+  drawStorage(); loadStorage();
 }
 function openTournament(id){
   const c = id ? cityById(id) : null, d = $("#tnDialog"), today = new Date().toISOString().slice(0,10);
