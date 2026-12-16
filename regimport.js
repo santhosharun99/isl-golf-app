@@ -16,6 +16,7 @@ export const FIELDS = {
   accommodation: "Accommodation",
   airport_transfer: "Airport transfer",
   home_club: "Home club",
+  gender: "Gender",
   ignore: "Ignore",
 };
 
@@ -29,6 +30,7 @@ const SYN = [
   ["full_name", /(full ?name|^name$|player name|participant name|your name|golfer name)/i],
   ["handicap_index", /(handicap|hcp|index)/i],
   ["tshirt_size", /(t\s*-?\s*shirt|tee shirt|shirt size|size)/i],
+  ["gender", /^\s*(gender|sex|m\s*\/\s*f)\b/i],
   ["category", /(category|participation|type|delegate|civilian)/i],
   ["payment_status", /(payment|paid|scanner|transaction|utr|fee)/i],
   ["accommodation", /(accommodation|hotel|stay|room)/i],
@@ -50,6 +52,8 @@ export const normLogin = v => { const s = String(v ?? "").trim().toLowerCase(); 
 /** The address the sign-in system uses for a user ID (same rule as the database's login_email_of). */
 export const loginEmail = id => id.includes("@") ? id : id + "@players.islgolf.app";
 export const PW_MIN = 6;
+/** Gender: M or F from words like Male / Female / M / F / Man / Woman / Gents / Ladies. Returns "" when blank, null when not recognised. */
+export const normGender = v => { const s = String(v ?? "").trim().toLowerCase(); if(!s) return ""; if(/^(m|male|man|men|gent|gents|boy|mr)\.?$/.test(s)) return "M"; if(/^(f|female|woman|women|lady|ladies|girl|ms|mrs|miss)\.?$/.test(s)) return "F"; return null; };
 export const normEmail = e => { const s = String(e || "").trim().toLowerCase(); return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(s) ? s : (s ? null : ""); };
 export function normPhone(p) {
   let d = String(p || "").replace(/[^\d+]/g, "");
@@ -103,6 +107,8 @@ export function analyseRegs(text, existing = [], mappingOverride) {
       login_raw: get(r, "login_id"),
       password: String(get(r, "password") ?? "").trim(),
       email: normEmail(get(r, "email")),
+      gender: normGender(get(r, "gender")),
+      gender_raw: get(r, "gender"),
       mobile: normPhone(get(r, "mobile")),
       handicap_index: normHandicap(get(r, "handicap_index")),
       handicap_raw: get(r, "handicap_index"),
@@ -123,6 +129,7 @@ export function analyseRegs(text, existing = [], mappingOverride) {
     else if (p.password.length < PW_MIN) p.problems.push(`password shorter than ${PW_MIN} characters`);
     if (p.email === null) p.problems.push("email looks wrong");
     if (p.mobile === null) p.problems.push("phone looks wrong");
+    if (p.gender === null) p.problems.push(`gender "${p.gender_raw}" not recognised (use M or F), left blank`);
     // the same person listed twice: keep the latest row
     const key = p.login_id ? "id:" + p.login_id : "row:" + idx;
     if (byKey.has(key)) { dupesInFile++; const prev = byKey.get(key); if ((p.registered_at || "") >= (prev.registered_at || "")) { Object.assign(prev, p, { resubmitted: true }); } return; }
