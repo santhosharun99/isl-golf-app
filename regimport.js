@@ -5,6 +5,8 @@ import { parseDelimited } from "./ckimport.js";
 export const FIELDS = {
   registered_at: "Registered at",
   full_name: "Full name",
+  login_id: "User ID (login)",
+  password: "Password",
   email: "Email",
   mobile: "Phone",
   handicap_index: "Handicap",
@@ -19,6 +21,8 @@ export const FIELDS = {
 
 // match on the question text, so renamed/reordered form questions still work
 const SYN = [
+  ["login_id", /^\s*(user\s*-?\s*(id|name)|login(\s*-?\s*(id|name))?|username)\s*$/i],
+  ["password", /^\s*(pass\s*-?\s*word|p\s*\/\s*w|pwd|pin)\b/i],
   ["registered_at", /^(timestamp|time ?stamp|submitted|submission|date|registered)/i],
   ["email", /e-?mail/i],
   ["mobile", /(phone|mobile|contact|whats ?app|cell)/i],
@@ -41,6 +45,11 @@ export function guessFields(header) {
   });
 }
 
+/** User ID: letters, numbers, . _ - (3–40), or an email address. Returns "" when blank, null when not usable. */
+export const normLogin = v => { const s = String(v ?? "").trim().toLowerCase(); if(!s) return ""; return /^[a-z0-9._-]{3,40}$/.test(s) || /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(s) ? s : null; };
+/** The address the sign-in system uses for a user ID (same rule as the database's login_email_of). */
+export const loginEmail = id => id.includes("@") ? id : id + "@players.islgolf.app";
+export const PW_MIN = 6;
 export const normEmail = e => { const s = String(e || "").trim().toLowerCase(); return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(s) ? s : (s ? null : ""); };
 export function normPhone(p) {
   let d = String(p || "").replace(/[^\d+]/g, "");
@@ -90,6 +99,9 @@ export function analyseRegs(text, existing = [], mappingOverride) {
     const p = {
       line: idx + 2,
       full_name: titleName(get(r, "full_name")),
+      login_id: normLogin(get(r, "login_id")),
+      login_raw: get(r, "login_id"),
+      password: String(get(r, "password") ?? "").trim(),
       email: normEmail(get(r, "email")),
       mobile: normPhone(get(r, "mobile")),
       handicap_index: normHandicap(get(r, "handicap_index")),
@@ -103,23 +115,26 @@ export function analyseRegs(text, existing = [], mappingOverride) {
       registered_at: parseTime(get(r, "registered_at")),
       problems: [],
     };
+    if (!p.full_name && !p.login_raw && !p.email && !p.mobile) return;   // blank row
     if (!p.full_name) p.problems.push("no name");
+    if (p.login_id === "") p.problems.push("no user ID");
+    else if (p.login_id === null) p.problems.push(`user ID "${p.login_raw}" can only use letters, numbers, . _ - (3–40 characters)`);
+    if (!p.password) p.problems.push("no password");
+    else if (p.password.length < PW_MIN) p.problems.push(`password shorter than ${PW_MIN} characters`);
     if (p.email === null) p.problems.push("email looks wrong");
     if (p.mobile === null) p.problems.push("phone looks wrong");
-    if (!p.email) p.problems.push("no email"); if (!p.mobile) p.problems.push("no phone");
-    if (!p.full_name && !p.email && !p.mobile) return;           // blank row
-    // the same person submitting twice: keep the latest submission
-    const key = (p.email || "") + "|" + (p.mobile || "") + "|" + (p.email || p.mobile ? "" : p.full_name.toLowerCase());   // a resubmission = same email AND same phone
+    // the same person listed twice: keep the latest row
+    const key = p.login_id ? "id:" + p.login_id : "row:" + idx;
     if (byKey.has(key)) { dupesInFile++; const prev = byKey.get(key); if ((p.registered_at || "") >= (prev.registered_at || "")) { Object.assign(prev, p, { resubmitted: true }); } return; }
     byKey.set(key, p); out.push(p);
   });
-  // already registered on the site?
-  const exE = new Map(existing.filter(e => e.email).map(e => [String(e.email).toLowerCase(), e]));
-  const exM = new Map(existing.filter(e => e.mobile).map(e => [normPhone(e.mobile), e]));
-  out.forEach(p => { const e = p.email && exE.get(p.email); if (e) p.existing_id = e.id; });   // same login = same player
+  // already in this tournament? same user ID (or, for older players, same email) = same player
+  const exL = new Map(existing.filter(e => e.login_id).map(e => [String(e.login_id).toLowerCase(), e]));
+  const exE = new Map(existing.filter(e => e.email && !e.login_id).map(e => [String(e.email).toLowerCase(), e]));
+  out.forEach(p => { const e = (p.login_id && exL.get(p.login_id)) || (p.email && exE.get(p.email)); if (e) p.existing_id = e.id; });
   const issues = [];
   if (col("full_name") < 0) issues.push("No column is set as Full name.");
-  if (col("email") < 0) issues.push("Set an Email column: it is each player's login.");
-  if (col("mobile") < 0) issues.push("Set a Phone column: it is each player's password.");
+  if (col("login_id") < 0) issues.push("Set a User ID column: it is each player's login.");
+  if (col("password") < 0) issues.push("Set a Password column: it is each player's password.");
   return { header, mapping, people: out, dupesInFile, issues };
 }

@@ -595,12 +595,13 @@ thead th,.regtbl th{z-index:6}tbody .slider,tbody .seg-ind{z-index:0}
   </div>
   <p class="auth-message" id="tnMsg"></p>
   <div class="ckdlg-actions"><button class="btn btn-primary" type="submit" id="tnOk">Create tournament</button><button class="btn btn-ghost" type="button" id="tnCancel">Cancel</button><button class="btn btn-ghost" type="button" id="tnDelete" style="margin-left:auto;color:#b3261e">Delete tournament</button></div></form></dialog>
-<dialog id="plDialog" class="ckdlg"><form id="plForm" method="dialog"><div class="ckdlg-title" id="plTitle">Add player</div><p class="ckdlg-intro">A player-app login is created automatically: <b>email</b> is the login and <b>mobile number</b> is the password. Each email and mobile can belong to only one player.</p>
+<dialog id="plDialog" class="ckdlg"><form id="plForm" method="dialog"><div class="ckdlg-title" id="plTitle">Add player</div><p class="ckdlg-intro">A player-app login is created with the <b>User ID</b> and <b>password</b> you enter. Each User ID belongs to one player; the same player can use it again in other tournaments.</p>
   <div class="ckdlg-fields tnf">
     <label>Tournament<select id="plTn"></select></label>
     <label>Full name<input id="plName" required maxlength="80"></label>
-    <div class="tn2"><label>Email (their login)<input id="plEmail" type="email" required></label><label>Mobile (their password)<input id="plMobile" inputmode="tel" required></label></div>
-    <div class="tn2"><label>Home club<input id="plClub"></label><label>Handicap index<input id="plHcp" type="number" step="0.1" min="-10" max="54" placeholder="N/A"></label></div>
+    <div class="tn2"><label>User ID (their login)<input id="plLogin" required maxlength="40" autocomplete="off" autocapitalize="none" spellcheck="false" placeholder="e.g. isl1023"></label><label>Password<input id="plPw" required minlength="6" autocomplete="new-password" placeholder="at least 6 characters"></label></div>
+    <div class="tn2"><label>Email <span class="muted" style="font-weight:400">(optional)</span><input id="plEmail" type="email"></label><label>Mobile <span class="muted" style="font-weight:400">(optional)</span><input id="plMobile" inputmode="tel"></label></div>
+    <div class="tn2"><label>Home club<input id="plClub"></label><label>Handicap<input id="plHcp" type="number" step="0.1" min="-10" max="54" placeholder="N/A"></label></div>
     <div class="tn2"><label>Age<input id="plAge" type="number" min="5" max="110" placeholder="optional"></label><label>Gender<select id="plGender"><option value="">–</option><option value="M">Male</option><option value="F">Female</option></select></label></div>
     <div class="tn2"><label>Playing on<select id="plDay"></select></label><label>Team <span class="muted" style="font-weight:400">(team formats)</span><input id="plTeam" maxlength="30" placeholder="e.g. Team 1"></label></div>
   </div>
@@ -650,7 +651,7 @@ async function selectAll(table, columns, order){
 async function loadLive(){
   const [cities, players, scores, holes] = await Promise.all([
     selectAll("cities", "*", "start_date"),
-    selectAll("participants", "id,city_id,full_name,gender,age,mobile,email,home_club,handicap_index,playing_handicap,hcp_mode,s36_handicap,team,play_day,tee,tshirt_size,category,payment_status,accommodation,airport_transfer,registered_at,import_batch", "id"),
+    selectAll("participants", "id,city_id,full_name,login_id,gender,age,mobile,email,home_club,handicap_index,playing_handicap,hcp_mode,s36_handicap,team,play_day,tee,tshirt_size,category,payment_status,accommodation,airport_transfer,registered_at,import_batch", "id"),
     selectAll("scores", "*", "participant_id"),
     selectAll("holes", "*", "hole")
   ]);
@@ -939,7 +940,7 @@ function renderParticipants(){
   v.innerHTML = `
     <div class="h-row"><h2>Players</h2><span class="sub">Players entered in each tournament · add one at a time or import a sheet</span></div><div class="hr"></div>
     <div id="pPick"></div><div class="toolbar"><span class="spacer"></span>
-      <input type="search" class="search" id="pSearch" placeholder="Search name, club, mobile or email" value="${esc(S.pQuery)}">
+      <input type="search" class="search" id="pSearch" placeholder="Search name, user ID, club, mobile or email" value="${esc(S.pQuery)}">
       <button class="btn btn-primary" id="pAdd">+ Add player</button><button class="btn btn-ghost" id="pImport">Import sheet</button><button class="btn btn-ghost" id="pTeams">Make teams</button>
       <button class="btn btn-ghost" id="pCopy">Copy as CSV</button></div>
     <div class="tablewrap"><table><thead><tr id="pHead"></tr></thead><tbody id="pBody"></tbody></table></div>
@@ -954,7 +955,7 @@ function renderParticipants(){
 function filteredPlayers(){
   const q = S.pQuery.trim().toLowerCase();
   return S.players.filter(p => (S.pCity==="all" ? tMatch(cityById(p.city_id)) : p.city_id===S.pCity) &&
-    (!q || [p.full_name,p.home_club,p.mobile,p.email].some(x => String(x).toLowerCase().includes(q))))
+    (!q || [p.full_name,p.login_id,p.home_club,p.mobile,p.email].some(x => String(x).toLowerCase().includes(q))))
     .sort((a,b) => (S.pCity==="all" ? (cityById(a.city_id).sort_order - cityById(b.city_id).sort_order) : 0) || a.full_name.localeCompare(b.full_name));
 }
 function fillParticipants(){
@@ -962,10 +963,10 @@ function fillParticipants(){
   wirePicker(pk, id => { if(id != null) S.pCity = id; fillParticipants(); }, true);
   const all = S.pCity==="all", rows = filteredPlayers();
   const reg = rows.some(p => p.category || p.tshirt_size || p.payment_status);
-  $("#pHead").innerHTML = `<th>#</th><th>Player</th>${all?"<th>Tournament</th>":""}<th>M/F</th><th>Age</th><th>Day</th>${teeAdmin(S.pCity) ? "<th>Tee</th>" : ""}<th>Team</th><th>Home club</th><th class="r">HCP index</th><th>Mobile</th><th>Email</th>${reg?"<th>Category</th><th>T-shirt</th><th>Payment</th><th>Accom.</th><th>Transfer</th>":""}${!all && S.ev?.get(S.pCity)?.cards.size ? `<th class="r">${G.metricLabel(fmtOf(cityById(S.pCity)))}</th>` : ""}`;
+  $("#pHead").innerHTML = `<th>#</th><th>Player</th><th>User ID</th>${all?"<th>Tournament</th>":""}<th>M/F</th><th>Age</th><th>Day</th>${teeAdmin(S.pCity) ? "<th>Tee</th>" : ""}<th>Team</th><th>Home club</th><th class="r">HCP index</th><th>Mobile</th><th>Email</th>${reg?"<th>Category</th><th>T-shirt</th><th>Payment</th><th>Accom.</th><th>Transfer</th>":""}${!all && S.ev?.get(S.pCity)?.cards.size ? `<th class="r">${G.metricLabel(fmtOf(cityById(S.pCity)))}</th>` : ""}`;
   const showNet = !all && !!S.ev?.get(S.pCity)?.cards.size;
-  $("#pBody").innerHTML = rows.map((p,i) => `<tr${hasCard(p) ? ` class="clickable" data-pid="${p.id}" title="View scorecard"` : ""}><td class="muted num">${i+1}</td><td><b>${esc(p.full_name)}</b></td>${all?`<td>${esc(cityById(p.city_id).name)}</td>`:""}<td><select class="genin" data-gp="${p.id}" aria-label="Gender of ${esc(p.full_name)}"><option value="" ${!p.gender?"selected":""}>–</option><option value="M" ${p.gender==="M"?"selected":""}>M</option><option value="F" ${p.gender==="F"?"selected":""}>F</option></select></td><td><input class="agein" data-ap="${p.id}" type="number" min="5" max="110" value="${p.age ?? ""}" placeholder="–" aria-label="Age of ${esc(p.full_name)}"></td><td>${nDays(cityById(p.city_id)) > 1 ? `<select class="dayin" data-dp="${p.id}" aria-label="Day for ${esc(p.full_name)}">${dayOpts(cityById(p.city_id), p.play_day || 1)}</select>` : '<span class="muted">Day 1</span>'}</td>${teeAdmin(S.pCity) ? `<td><select class="teein" data-tp="${p.id}" aria-label="Tee for ${esc(p.full_name)}">${teeOpts(p)}</select></td>` : ""}<td><input class="teamin" data-tp="${p.id}" value="${esc(p.team||"")}" placeholder="–" maxlength="30" aria-label="Team for ${esc(p.full_name)}"></td><td>${esc(p.home_club)}</td><td class="r num">${p.handicap_index == null ? '<span class="muted">N/A</span>' : Number(p.handicap_index).toFixed(1)}</td><td class="num">${esc(p.mobile)}</td><td><a class="mail" href="mailto:${esc(p.email)}">${esc(p.email)}</a></td>${reg?`<td>${esc(p.category||"")}</td><td>${esc(p.tshirt_size||"")}</td><td>${yn(p.payment_status)}</td><td>${yn(p.accommodation)}</td><td>${yn(p.airport_transfer)}</td>`:""}${showNet?`<td class="r num net">${metricOf(p)}</td>`:""}</tr>`).join("")
-    || `<tr><td colspan="8" class="muted" style="padding:28px;text-align:center">${
+  $("#pBody").innerHTML = rows.map((p,i) => `<tr${hasCard(p) ? ` class="clickable" data-pid="${p.id}" title="View scorecard"` : ""}><td class="muted num">${i+1}</td><td><b>${esc(p.full_name)}</b></td><td class="num">${p.login_id ? esc(p.login_id) : `<span class="muted" title="Older player: signs in with email ${esc(p.email || "")}">email</span>`}</td>${all?`<td>${esc(cityById(p.city_id).name)}</td>`:""}<td><select class="genin" data-gp="${p.id}" aria-label="Gender of ${esc(p.full_name)}"><option value="" ${!p.gender?"selected":""}>–</option><option value="M" ${p.gender==="M"?"selected":""}>M</option><option value="F" ${p.gender==="F"?"selected":""}>F</option></select></td><td><input class="agein" data-ap="${p.id}" type="number" min="5" max="110" value="${p.age ?? ""}" placeholder="–" aria-label="Age of ${esc(p.full_name)}"></td><td>${nDays(cityById(p.city_id)) > 1 ? `<select class="dayin" data-dp="${p.id}" aria-label="Day for ${esc(p.full_name)}">${dayOpts(cityById(p.city_id), p.play_day || 1)}</select>` : '<span class="muted">Day 1</span>'}</td>${teeAdmin(S.pCity) ? `<td><select class="teein" data-tp="${p.id}" aria-label="Tee for ${esc(p.full_name)}">${teeOpts(p)}</select></td>` : ""}<td><input class="teamin" data-tp="${p.id}" value="${esc(p.team||"")}" placeholder="–" maxlength="30" aria-label="Team for ${esc(p.full_name)}"></td><td>${esc(p.home_club)}</td><td class="r num">${p.handicap_index == null ? '<span class="muted">N/A</span>' : Number(p.handicap_index).toFixed(1)}</td><td class="num">${esc(p.mobile)}</td><td>${p.email ? `<a class="mail" href="mailto:${esc(p.email)}">${esc(p.email)}</a>` : '<span class="muted">–</span>'}</td>${reg?`<td>${esc(p.category||"")}</td><td>${esc(p.tshirt_size||"")}</td><td>${yn(p.payment_status)}</td><td>${yn(p.accommodation)}</td><td>${yn(p.airport_transfer)}</td>`:""}${showNet?`<td class="r num net">${metricOf(p)}</td>`:""}</tr>`).join("")
+    || `<tr><td colspan="9" class="muted" style="padding:28px;text-align:center">${
         S.pQuery.trim() ? `No players match “${esc(S.pQuery)}”.`
         : (!all && regOf(cityById(S.pCity))==="not_open") ? `Registration for ${esc(cityById(S.pCity).name)} (${range(cityById(S.pCity))}) opens closer to the event. Players will appear here as they register.`
         : "No players registered yet."}</td></tr>`;
@@ -975,7 +976,7 @@ function fillParticipants(){
 const yn = v => !v ? '<span class="muted">–</span>' : /^yes/i.test(v) ? `<span class="yn y">${esc(v)}</span>` : /^no/i.test(v) ? `<span class="yn n">${esc(v)}</span>` : esc(v);
 function copyCSV(){
   const rows = filteredPlayers(), q = s => `"${String(s??"").replace(/"/g,'""')}"`;
-  const csv = ["Name,Tournament,Home club,Handicap index,Mobile,Email,Category,T-shirt,Payment,Accommodation,Airport transfer,Registered at", ...rows.map(p => [p.full_name, cityById(p.city_id).name, p.home_club, p.handicap_index ?? "N/A", p.mobile, p.email, p.category, p.tshirt_size, p.payment_status, p.accommodation, p.airport_transfer, p.registered_at ? new Date(p.registered_at).toLocaleString("en-IN") : ""].map(q).join(","))].join("\n");
+  const csv = ["Name,User ID,Tournament,Home club,Handicap index,Mobile,Email,Category,T-shirt,Payment,Accommodation,Airport transfer,Registered at", ...rows.map(p => [p.full_name, p.login_id || "", cityById(p.city_id).name, p.home_club, p.handicap_index ?? "N/A", p.mobile, p.email, p.category, p.tshirt_size, p.payment_status, p.accommodation, p.airport_transfer, p.registered_at ? new Date(p.registered_at).toLocaleString("en-IN") : ""].map(q).join(","))].join("\n");
   navigator.clipboard.writeText(csv).then(() => toast(`Copied ${rows.length} rows — paste into Excel or Sheets`), () => toast("Couldn't copy — your browser blocked clipboard access"));
 }
 
@@ -2611,11 +2612,11 @@ function drawReg(){
       <div class="maptbl">${r.header.map((h, ci) => `<div class="mapcol ${r.mapping[ci]==="ignore"?"r-ignore":r.mapping[ci]==="full_name"?"r-point":""}"><div class="h" title="${esc(h)}">${esc(h || `Column ${ci+1}`)}</div><div class="s" title="${esc(smp(ci))}">${esc(smp(ci)) || "—"}</div>
         <select data-ci="${ci}">${Object.entries(REG.FIELDS).map(([k,l]) => `<option value="${k}" ${r.mapping[ci]===k?"selected":""}>${l}</option>`).join("")}</select></div>`).join("")}</div></div>
     ${r.issues.length || r.dupesInFile ? `<div class="impwarn">${r.issues.map(w => `<div>⚠ ${esc(w)}</div>`).join("")}${r.dupesInFile?`<div>⚠ ${r.dupesInFile} repeat submission${r.dupesInFile>1?"s":""} merged (the latest answers are kept).</div>`:""}</div>` : ""}
-    <div class="regtbl"><table><thead><tr><th></th><th>Name</th><th>Email</th><th>Phone</th><th>HCP</th><th>Category</th><th>T-shirt</th><th>Paid</th><th>Accom.</th><th>Transfer</th><th>Check</th></tr></thead><tbody>
-      ${P.map(p => `<tr><td><span class="tag ${p.existing_id?"upd":"new"}">${p.existing_id?"Update":"New"}</span></td><td><b>${esc(p.full_name||"—")}</b></td><td>${esc(p.email||"")}</td><td>${esc(p.mobile||"")}</td><td>${p.handicap_index ?? "N/A"}</td><td>${esc(p.category||"")}</td><td>${esc(p.tshirt_size||"")}</td><td>${yn(p.payment_status)}</td><td>${yn(p.accommodation)}</td><td>${yn(p.airport_transfer)}</td><td class="prob">${esc(p.problems.join("; "))}</td></tr>`).join("")}
+    <div class="regtbl"><table><thead><tr><th></th><th>Name</th><th>User ID</th><th>Password</th><th>Email</th><th>Phone</th><th>HCP</th><th>Category</th><th>T-shirt</th><th>Paid</th><th>Accom.</th><th>Transfer</th><th>Check</th></tr></thead><tbody>
+      ${P.map(p => `<tr><td><span class="tag ${p.existing_id?"upd":"new"}">${p.existing_id?"Update":"New"}</span></td><td><b>${esc(p.full_name||"—")}</b></td><td>${esc(p.login_id || p.login_raw || "")}</td><td>${p.password ? "••••••" : ""}</td><td>${esc(p.email||"")}</td><td>${esc(p.mobile||"")}</td><td>${p.handicap_index ?? "N/A"}</td><td>${esc(p.category||"")}</td><td>${esc(p.tshirt_size||"")}</td><td>${yn(p.payment_status)}</td><td>${yn(p.accommodation)}</td><td>${yn(p.airport_transfer)}</td><td class="prob">${esc(p.problems.join("; "))}</td></tr>`).join("")}
     </tbody></table></div>
     <div class="impfoot"><label><input type="checkbox" id="rgUpd" checked> Update details for the ${nUpd} already registered</label><span class="sp"></span>
-      <span class="hint" style="margin:0">Email is each player's login and mobile is the password; rows missing either, or reusing another player's, are listed before import and skipped.</span>
+      <span class="hint" style="margin:0">Each player signs in with the User ID and Password from the file (passwords are never stored in the player list). Rows missing either, or using another player's User ID, are listed before import and skipped. Anyone who already has that User ID keeps their current password.</span>
       <button class="btn btn-primary" id="rgGo" ${P.length && !r.issues.length ? "" : "disabled"}>Import into ${esc(c.name)}</button></div>`;
   $("#rgCity").addEventListener("change", e => { RG.city = +e.target.value; analyseReg(); drawReg(); });
   B.querySelectorAll(".mapcol select").forEach(sel => sel.addEventListener("change", () => { RG.mapping = r.mapping.slice(); RG.mapping[+sel.dataset.ci] = sel.value; analyseReg(); drawReg(); }));
@@ -2624,26 +2625,34 @@ function drawReg(){
     const b = e.currentTarget; b.disabled = true; b.textContent = "Importing…";
     try{
       const batch = "reg-" + Date.now(), upd = $("#rgUpd").checked;
-      const pick = p => { const o = {}; ["full_name","email","mobile","handicap_index","tshirt_size","category","payment_status","accommodation","airport_transfer","home_club","registered_at"].forEach(k => { if(p[k] != null && p[k] !== "") o[k] = p[k]; }); return o; };
-      // check every new row first: email + mobile are the login, so both are required and must be unique
+      // player details only: the password goes to the sign-in system, never into the participants table
+      const pick = p => { const o = {}; ["full_name","login_id","email","mobile","handicap_index","tshirt_size","category","payment_status","accommodation","airport_transfer","home_club","registered_at"].forEach(k => { if(p[k] != null && p[k] !== "") o[k] = p[k]; });
+        if(p.handicap_index != null) o.playing_handicap = Math.max(0, Math.min(54, Math.round(p.handicap_index)));   // the file's handicap is used as-is
+        return o; };
+      // check every new row first: the user ID is the login, so it's required and can't belong to someone else
       const ok = [], bad = [], seen = [];
       for(const p of r.people.filter(p => !p.existing_id)){
-        const email = normEmail(p.email), mobile = normMobile(p.mobile);
-        const why = identityProblem(email, mobile, RG.city, seen);
-        if(why) bad.push(`${p.full_name || "(no name)"}: ${why}`); else { ok.push({ ...pick(p), email, mobile, city_id: RG.city, import_batch: batch }); seen.push({ full_name: p.full_name, email, mobile, city_id: RG.city }); }
+        const why = loginProblem(p.login_id, p.password, p.full_name, RG.city, seen) || (!p.full_name ? "name missing" : "");
+        if(why) bad.push(`${p.full_name || "(no name)"}: ${why}`);
+        else { ok.push({ row: { ...pick(p), city_id: RG.city, import_batch: batch, hcp_mode: p.handicap_index != null ? "set" : c.handicap_method === "super36" ? "super36" : "set" }, password: p.password });
+               seen.push({ full_name: p.full_name, login_id: p.login_id, city_id: RG.city }); }
       }
       if(bad.length && !confirm(`${bad.length} row${bad.length>1?"s":""} can't be added and will be skipped:\n\n• ${bad.slice(0, 25).join("\n• ")}${bad.length > 25 ? `\n…and ${bad.length - 25} more` : ""}\n\nAdd the other ${ok.length} player${ok.length===1?"":"s"} now? You can fix the skipped rows and import again.`)){ b.disabled = false; b.textContent = `Import into ${c.name}`; return; }
       const added = [], failed = [...bad];
-      for(const row of ok){ const { error } = await supabaseClient.from("participants").insert(row); if(error) failed.push(`${row.full_name}: ${error.message}`); else added.push(row); }
-      let nu = 0;
-      if(upd) for(const p of r.people.filter(p => p.existing_id)){ const { error } = await supabaseClient.from("participants").update(pick(p)).eq("id", p.existing_id); if(error) failed.push(`${p.full_name}: ${error.message}`); else nu++; }
-      const logins = added.length ? await makeLogins(added) : [];
+      for(const { row, password } of ok){ const { error } = await supabaseClient.from("participants").insert(row); if(error) failed.push(`${row.full_name}: ${error.message}`); else added.push({ login_id: row.login_id, full_name: row.full_name, password }); }
+      let nu = 0; const updLogins = [];
+      if(upd) for(const p of r.people.filter(p => p.existing_id)){
+        const ex = S.players.find(x => x.id === p.existing_id), patch = pick(p);
+        if(!patch.login_id || (ex && ex.login_id)) delete patch.login_id;     // never change a user ID that's already set
+        const { error } = await supabaseClient.from("participants").update(patch).eq("id", p.existing_id);
+        if(error) failed.push(`${p.full_name}: ${error.message}`); else { nu++; if(patch.login_id && p.password && p.password.length >= REG.PW_MIN) updLogins.push({ login_id: patch.login_id, full_name: p.full_name, password: p.password }); } }
+      const logins = added.length || updLogins.length ? await makeLogins([...added, ...updLogins]) : [];
       const noLogin = logins.filter(x => !x.ok);
       $("#impDialog").close();
-      S.players = await selectAll("participants", "id,city_id,full_name,gender,age,mobile,email,home_club,handicap_index,playing_handicap,hcp_mode,s36_handicap,team,play_day,tee,tshirt_size,category,payment_status,accommodation,airport_transfer,registered_at,import_batch", "id");
+      S.players = await selectAll("participants", "id,city_id,full_name,login_id,gender,age,mobile,email,home_club,handicap_index,playing_handicap,hcp_mode,s36_handicap,team,play_day,tee,tshirt_size,category,payment_status,accommodation,airport_transfer,registered_at,import_batch", "id");
       S.pCity = RG.city; renderParticipants();
       toast(`${added.length} new player${added.length===1?"":"s"} added with logins${nu?` · ${nu} updated`:""}${failed.length?` · ${failed.length} skipped`:""}`);
-      if(noLogin.length) alert(`Players added, but ${noLogin.length} login${noLogin.length>1?"s":""} couldn't be created:\n\n${noLogin.map(x => x.email + ": " + x.error).join("\n")}`);
+      if(noLogin.length) alert(`Players added, but ${noLogin.length} login${noLogin.length>1?"s":""} couldn't be created:\n\n${noLogin.map(x => String(x.email).replace("@players.islgolf.app", "") + ": " + x.error).join("\n")}`);
     }catch(err){ b.disabled = false; b.textContent = `Import into ${c.name}`; toast("Import failed: " + err.message); }
   });
 }
@@ -2674,22 +2683,27 @@ async function makeTeams(){
 const normMobile = m => { let d = String(m || "").replace(/\D/g, ""); if(/^91\d{10}$/.test(d) || /^0\d{10}$/.test(d)) d = d.slice(-10); return d || ""; };
 const normEmail = e => String(e || "").trim().toLowerCase();
 const validEmail = e => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(e);
-// why this email/mobile pair can't be used (checks every tournament), or "" if fine
-function identityProblem(email, mobile, cid, extra = []){
-  if(!email) return "email missing"; if(!validEmail(email)) return `email "${email}" isn't valid`;
-  if(!mobile) return "mobile missing"; if(mobile.length < 6) return `mobile "${mobile}" is too short`;
+// The sign-in address behind a player row: <userid>@players.islgolf.app, or the email for older players (same rule as the database).
+const loginOf = p => p.login_id ? REG.loginEmail(String(p.login_id).toLowerCase()) : normEmail(p.email);
+const sameName = (a, b) => String(a || "").trim().replace(/\s+/g, " ").toLowerCase() === String(b || "").trim().replace(/\s+/g, " ").toLowerCase();
+// why this user ID can't be used for this player (checks every tournament), or "" if fine.
+// The same user ID in another tournament with the same name is the same person, so it's allowed.
+function loginProblem(loginId, password, name, cid, extra = []){
+  if(loginId === null) return "user ID can only use letters, numbers, . _ - (3–40 characters)";
+  if(!loginId) return "user ID missing";
+  if(!password) return "password missing"; if(password.length < REG.PW_MIN) return `password shorter than ${REG.PW_MIN} characters`;
+  const le = REG.loginEmail(loginId);
   for(const p of [...S.players, ...extra]){
-    const pe = normEmail(p.email), pm = normMobile(p.mobile);
-    if(pe === email && pm && pm !== mobile) return `email already used by ${p.full_name} with mobile ${pm}`;
-    if(pm === mobile && pe !== email) return `mobile already used by ${p.full_name} (${pe})`;
-    if(pe === email && p.city_id === cid) return `${email} is already in this tournament`;
+    if(loginOf(p) !== le) continue;
+    if(p.city_id === cid) return `user ID ${loginId} is already in this tournament (${p.full_name})`;
+    if(!sameName(p.full_name, name)) return `user ID ${loginId} is already used by ${p.full_name}`;
   }
   return "";
 }
-async function makeLogins(list){   // list of {email, full_name, mobile}; password = mobile; existing logins keep theirs
+async function makeLogins(list){   // list of {login_id, full_name, password}; anyone who already has this login keeps their current password
   const out = [];
   for(let i = 0; i < list.length; i += 50){
-    const { data, error } = await supabaseClient.functions.invoke("accounts", { body: { accounts: list.slice(i, i + 50).map(p => ({ email: p.email, full_name: p.full_name, password: p.mobile, keep_existing: true })) } });
+    const { data, error } = await supabaseClient.functions.invoke("accounts", { body: { accounts: list.slice(i, i + 50).map(p => ({ email: REG.loginEmail(p.login_id), full_name: p.full_name, password: p.password, keep_existing: true })) } });
     if(error) throw error; out.push(...(data?.results || []));
   }
   return out;
@@ -2717,26 +2731,29 @@ function openPlayer(pid){
   $("#plTn").value = String(S.pCity !== "all" && S.pCity ? S.pCity : (L.find(c => c.status !== "completed") || L[0]).id);
   const fillDays = () => { $("#plDay").innerHTML = dayOpts(cityById(+$("#plTn").value), 1); $("#plDay").closest("label").style.display = nDays(cityById(+$("#plTn").value)) > 1 ? "" : "none"; };
   fillDays(); $("#plTn").onchange = fillDays;
-  ["plName","plEmail","plMobile","plClub","plHcp","plTeam","plAge"].forEach(k => $("#"+k).value = ""); $("#plGender").value = ""; $("#plMsg").textContent = "";
+  ["plName","plLogin","plPw","plEmail","plMobile","plClub","plHcp","plTeam","plAge"].forEach(k => $("#"+k).value = ""); $("#plGender").value = ""; $("#plMsg").textContent = "";
   d.showModal(); $("#plName").focus();
 }
 $("#plCancel").addEventListener("click", () => $("#plDialog").close());
 $("#plForm").addEventListener("submit", async e => {
   e.preventDefault(); const btn = $("#plOk"); btn.disabled = true; const msg = $("#plMsg"); msg.textContent = "Saving…";
   try{
-    const email = normEmail($("#plEmail").value), mobile = normMobile($("#plMobile").value), cid = +$("#plTn").value;
-    const why = identityProblem(email, mobile, cid); if(why) throw new Error("Can't add: " + why + ".");
-    const hcp = $("#plHcp").value === "" ? null : +$("#plHcp").value;
-    const row = { city_id: cid, full_name: $("#plName").value.trim(), email, mobile, home_club: $("#plClub").value.trim() || null,
-      handicap_index: hcp, playing_handicap: hcp == null ? null : Math.max(0, Math.min(54, Math.round(hcp * 125 / 113))), gender: $("#plGender").value || null,
-      team: $("#plTeam").value.trim() || null, age: $("#plAge").value === "" ? null : Math.round(+$("#plAge").value), play_day: +$("#plDay").value || 1, hcp_mode: cityById(cid).handicap_method === "super36" ? "super36" : "set", registered_at: new Date().toISOString() };
+    const name = $("#plName").value.trim(), login_id = REG.normLogin($("#plLogin").value), password = $("#plPw").value.trim(), cid = +$("#plTn").value;
+    const email = normEmail($("#plEmail").value) || null, mobile = normMobile($("#plMobile").value) || null;
+    if(email && !validEmail(email)) throw new Error(`Email "${email}" isn't valid (or leave it blank).`);
+    const why = loginProblem(login_id, password, name, cid); if(why) throw new Error("Can't add: " + why + ".");
+    const hcp = $("#plHcp").value === "" ? null : Math.round(+$("#plHcp").value * 10) / 10;
+    const row = { city_id: cid, full_name: name, login_id, email, mobile, home_club: $("#plClub").value.trim() || null,
+      handicap_index: hcp, playing_handicap: hcp == null ? null : Math.max(0, Math.min(54, Math.round(hcp))), gender: $("#plGender").value || null,
+      team: $("#plTeam").value.trim() || null, age: $("#plAge").value === "" ? null : Math.round(+$("#plAge").value), play_day: +$("#plDay").value || 1,
+      hcp_mode: hcp != null ? "set" : cityById(cid).handicap_method === "super36" ? "super36" : "set", registered_at: new Date().toISOString() };
     const { data:p, error } = await supabaseClient.from("participants").insert(row).select().single(); if(error) throw error;
     S.players.push(p);
-    let r, ae; try{ r = (await makeLogins([{ email, full_name: row.full_name, mobile }]))[0]; }catch(x){ ae = x; }
+    let r, ae; try{ r = (await makeLogins([{ login_id, full_name: name, password }]))[0]; }catch(x){ ae = x; }
     $("#plDialog").close(); renderParticipants();
-    if(ae || (r && !r.ok)) toast(`${row.full_name} added, but their login wasn't created: ${ae?.message || r.error}`);
-    else if(r?.created) alert(`${row.full_name} added.\n\nPlayer app login\nEmail: ${email}\nPassword: ${mobile} (their mobile number)\n\nShare these with the player.`);
-    else toast(`${row.full_name} added · already has a player-app login`);
+    if(ae || (r && !r.ok)) toast(`${name} added, but their login wasn't created: ${ae?.message || r.error}`);
+    else if(r?.created) alert(`${name} added.\n\nPlayer app login\nUser ID: ${login_id}\nPassword: ${password}\n\nShare these with the player.`);
+    else toast(`${name} added · user ID ${login_id} already had a login, so their existing password still applies`);
   }catch(err){ msg.textContent = err.message || "Could not add the player"; }
   finally{ btn.disabled = false; }
 });

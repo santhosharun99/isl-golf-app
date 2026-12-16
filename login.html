@@ -87,7 +87,7 @@ button.go{height:52px;border-radius:10px;font-size:15.5px;margin-top:6px}
     <button type="button" class="role" data-role="admin" role="radio" aria-checked="false"><b>Admin</b></button>
   </div>
   <form id="f" autocomplete="on">
-    <label>Email address<input id="em" type="email" autocomplete="username" required placeholder="Email address"></label>
+    <label id="emL"><span id="emT">User ID</span><input id="em" type="text" autocomplete="username" autocapitalize="none" spellcheck="false" required placeholder="User ID"></label>
     <label>Password<input id="pw" type="password" autocomplete="current-password" required placeholder="Password"></label>
     <button class="go" id="go" type="submit">Sign in as player</button>
     <p class="msg" id="msg" role="status" aria-live="polite"></p>
@@ -106,7 +106,8 @@ function setRole(r){
   role = r;
   document.querySelectorAll(".role").forEach(b => { const on = b.dataset.role === r; b.classList.toggle("on", on); b.setAttribute("aria-checked", on); });
   $("#go").textContent = r === "admin" ? "Sign in as admin" : "Sign in as player";
-  $("#foot").textContent = r === "admin" ? "Admin access: tournament admins only." : "Use the login the tournament admin gave you.";
+  $("#foot").textContent = r === "admin" ? "Admin access: tournament admins only." : "Use the User ID and password the tournament admin gave you.";
+  $("#emT").textContent = r === "admin" ? "Email address" : "User ID"; $("#em").placeholder = r === "admin" ? "Email address" : "User ID (or email, if that's your login)";
   msg("");
 }
 function msg(t, ok){ $("#msg").textContent = t || ""; $("#msg").classList.toggle("ok", !!ok); }
@@ -129,8 +130,10 @@ async function route(chosen){
 $("#f").addEventListener("submit", async e => {
   e.preventDefault(); const b = $("#go"); b.disabled = true; msg("Signing in…", true);
   try{
-    const { error } = await sb.auth.signInWithPassword({ email: $("#em").value.trim(), password: $("#pw").value });
-    if(error) throw new Error(/invalid/i.test(error.message) ? "Email or password is incorrect." : error.message);
+    // a User ID signs in as <userid>@players.islgolf.app; anything with an @ is used as typed (admins, older players)
+    const id = $("#em").value.trim().toLowerCase(), email = id.includes("@") ? id : id + "@players.islgolf.app";
+    const { error } = await sb.auth.signInWithPassword({ email, password: $("#pw").value });
+    if(error) throw new Error(/invalid/i.test(error.message) ? (role === "admin" ? "Email or password is incorrect." : "User ID or password is incorrect.") : error.message);
     $("#pw").value = ""; await route(role);
   }catch(err){ msg(err.message || "Could not reach the server. Check your connection and try again."); }
   finally{ b.disabled = false; }
