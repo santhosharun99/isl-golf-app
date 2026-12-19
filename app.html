@@ -231,6 +231,7 @@ table.card9 .tot small{display:block;font-weight:500;font-size:10.5px;color:var(
 .panel .hint{font-size:12px;color:var(--muted);margin:0 0 14px}
 .fgrid{display:grid;gap:12px}
 .fgrid label{font-size:12px}
+.cpick{display:flex;gap:10px;align-items:flex-end;flex-wrap:wrap;margin:0 0 12px;padding:10px 12px;border:1px solid var(--line);border-radius:10px;background:#fafafa}.cpick label{display:grid;gap:4px;font-size:12px;flex:1 1 220px}.cpick select{font:inherit;border:1px solid var(--line);border-radius:8px;padding:8px 10px;background:#fff;color:var(--ink)}
 .tdgrid{grid-template-columns:1fr 1fr}.tdgrid .wide{grid-column:1/-1}
 .tdgrid label{display:grid;gap:4px}.tdgrid input{font:inherit;border:1px solid var(--line);border-radius:8px;padding:8px 10px;color:var(--ink);background:#fff;min-width:0;width:100%;box-sizing:border-box}
 .tdgrid input:focus{outline:none;border-color:var(--olive);box-shadow:0 0 0 3px rgba(110,110,115,.15)}
@@ -588,10 +589,11 @@ thead th,.regtbl th{z-index:6}tbody .slider,tbody .seg-ind{z-index:0}
   <div class="imphead"><div><div class="ckdlg-title">Import checklist</div><p class="ckdlg-intro">CSV, Excel or a paste from any sheet. Messy is fine: you'll see exactly how it will be arranged before anything is saved.</p></div><button type="button" class="cm-close" id="impClose" aria-label="Close">×</button></div>
   <div id="impBody"></div>
 </div></dialog>
+<datalist id="courseList"></datalist>
 <dialog id="tnDialog" class="ckdlg"><form id="tnForm" method="dialog"><div class="ckdlg-title" id="tnTitle">New tournament</div><p class="ckdlg-intro">Just the basics here. Holes, rounds, scoring format, handicaps and the course card are chosen in Tournament setup; the tournament starts once all of them are set.</p>
   <div class="ckdlg-fields tnf">
     <label>Tournament name<input id="tnName" required maxlength="80" placeholder="e.g. ISL Winter Classic 2026"></label>
-    <label>Venue / golf course<input id="tnVenue" maxlength="120" placeholder="e.g. Qutab Golf Course, New Delhi"></label>
+    <label>Venue / golf course<input id="tnVenue" maxlength="120" list="courseList" autocomplete="off" placeholder="e.g. Qutab Golf Course"><span class="hint" style="margin:2px 0 0">Pick a course you've used before and its course card (tees, par, index, yards) is filled in for you.</span></label>
     <div class="tn2"><label>Start date<input type="date" id="tnStart" required></label><label>Number of days<input type="number" id="tnDays" min="1" max="30" value="1" required></label></div>
     <label>End date<input type="date" id="tnEnd" required><span class="hint" style="margin:2px 0 0">Set automatically from the start date and number of days.</span></label>
     <label id="tnStatusL">Status<select id="tnStatus"><option value="upcoming">Upcoming</option><option value="live">Live</option><option value="completed">Completed</option></select></label>
@@ -662,6 +664,7 @@ async function loadLive(){
   S.cities = cities; S.players = players; S.scoreBy = new Map(scores.map(s => [s.participant_id, s]));
   S.holesBy = new Map(); holes.forEach(h => { if(!S.holesBy.has(h.city_id)) S.holesBy.set(h.city_id, []); S.holesBy.get(h.city_id).push(h); });
   S.cardCache = new Map();
+  await loadCourses();
   S.ev = new Map();
   await Promise.all(legs().filter(c => playersIn(c.id).length).map(c => loadEvent(c.id)));
 }
@@ -812,29 +815,76 @@ $("#tnDelete").addEventListener("click", async () => {
   S.cities = S.cities.filter(x => x.id !== id); S.players = S.players.filter(p => p.city_id !== id);
   [S.sCity, S.pCity, S.setupCity] = [null, "all", null]; $("#tnDialog").close(); toast(`${c.name} deleted`); route();
 });
+// ---- Saved courses: each golf course's card (tees, par, stroke index, yards) is kept by name in the courses table,
+// so a tournament at a course used before gets its card filled in, and saving a card keeps the saved course up to date.
+S.courses = [];
+const courseKey = s => String(s || "").trim().replace(/\s+/g, " ").toLowerCase();
+const savedCourse = name => (courseKey(name) && S.courses.find(x => x.name_key === courseKey(name))) || null;
+const coursePar = x => (x.holes || []).reduce((n, h) => n + (+h.par || 0), 0);
+// tidy a typed venue; a saved course typed with different capitals/spaces takes the saved course's own name
+const cleanVenue = v => { const t = String(v || "").trim().replace(/\s+/g, " "); return t ? (savedCourse(t)?.name || t) : null; };
+async function loadCourses(){
+  const { data, error } = await supabaseClient.from("courses").select("*").order("name");
+  S.courses = error ? [] : data; if(error) console.warn("Saved courses unavailable:", error.message); fillCourseList();
+}
+function fillCourseList(){ const dl = $("#courseList"); if(dl) dl.innerHTML = S.courses.map(x => `<option value="${esc(x.name)}">${x.holes.length} holes · par ${coursePar(x)}</option>`).join(""); }
+// keep this tournament's saved card under its venue name (after Save course)
+async function rememberCourse(c){
+  const name = (c.venue || "").trim(), holes = (S.holesBy.get(c.id) || []).slice().sort((a,b) => a.hole - b.hole).map(h => ({ hole: h.hole, par: h.par, stroke_index: h.stroke_index, yards: h.yards || {} }));
+  if(!name || !holes.length) return false;
+  const ex = savedCourse(name), row = { name: ex ? ex.name : name, tees: c.tees || [], holes, updated_at: new Date().toISOString(), updated_by: S.email || null };
+  const { data, error } = await (ex ? supabaseClient.from("courses").update(row).eq("id", ex.id) : supabaseClient.from("courses").insert(row)).select().single();
+  if(error){ console.warn(error); return false; }
+  S.courses = [...S.courses.filter(x => x.id !== data.id), data].sort((a,b) => a.name.localeCompare(b.name)); fillCourseList(); return true;
+}
+// a saved card is copied automatically only into a tournament with no course card yet, and only if the hole count fits
+const canAutoCourse = (c, course) => !(S.holesBy.get(c.id) || []).length && course.holes.length > 0 && (!chosenOf(c).has("holes") || (c.holes_count || 18) === course.holes.length);
+async function applySavedCourse(c, course){
+  const payload = course.holes.map(h => ({ city_id: c.id, hole: h.hole, par: h.par, stroke_index: h.stroke_index, yards: h.yards || {}, black_yards: h.yards?.black ?? null, blue_yards: h.yards?.blue ?? null }));
+  const t = await supabaseClient.from("cities").update({ tees: course.tees, holes_count: payload.length }).eq("id", c.id); if(t.error) throw t.error;
+  const u = await supabaseClient.from("holes").upsert(payload); if(u.error) throw u.error;
+  const d = await supabaseClient.from("holes").delete().eq("city_id", c.id).gt("hole", payload.length); if(d.error) throw d.error;
+  c.tees = course.tees.map(x => ({...x})); c.holes_count = payload.length; S.holesBy.set(c.id, payload.map(x => ({...x})));
+}
 // Save a tournament's basic details (name, venue, dates). Used by the Edit dialog and by Tournament setup.
-// If the event gets shorter, players on a day that no longer exists are moved to the last day (after a confirm).
+// If the event gets shorter: players on a dropped day move to the new last day, and saved tee groups for the dropped days
+// are deleted (they belong to days that no longer exist), after one confirm. The Schedule page then shows a notice to redo groups.
+// Returns { course: saved course name if its card was filled in, moved, groupsRemoved }.
 async function saveTournamentDetails(id, base){
-  const late = playersIn(id).filter(p => (p.play_day || 1) > base.days);
+  const c = cityById(id), late = playersIn(id).filter(p => (p.play_day || 1) > base.days);
+  let groups = 0;
+  if(base.days < nDays(c)){ const { count, error } = await supabaseClient.from("tee_groups").select("id", { count: "exact", head: true }).eq("city_id", id).gt("day", base.days); if(!error) groups = count || 0; }
+  if(late.length || groups){
+    const lines = [];
+    if(late.length) lines.push(`• ${late.length} player(s) on a later day will move to Day ${base.days}.`);
+    if(groups) lines.push(`• ${groups} saved tee group(s) for the removed day(s) will be deleted. You'll need to redo the groups on the Schedule page.`);
+    if(!confirm(`Shortening ${c.name} to ${base.days} day${base.days > 1 ? "s" : ""}:\n\n${lines.join("\n")}\n\nContinue?`)) throw new Error("Cancelled");
+  }
   if(late.length){
-    if(!confirm(`${late.length} player(s) are on a day after Day ${base.days}. Move them to Day ${base.days}?`)) throw new Error("Cancelled");
     const ids = late.map(p => p.id); const { error:e2 } = await supabaseClient.from("participants").update({ play_day: base.days }).in("id", ids); if(e2) throw e2;
     S.players.forEach(p => { if(ids.includes(p.id)) p.play_day = base.days; });
   }
   const { error } = await supabaseClient.from("cities").update(base).eq("id", id); if(error) throw error;
-  Object.assign(cityById(id), base);
+  Object.assign(c, base);
+  if(groups){ const { error:e3 } = await supabaseClient.from("tee_groups").delete().eq("city_id", id).gt("day", base.days); if(e3) throw e3; }
+  if(late.length || groups){ S.schedNotice = { city: id, days: base.days, moved: late.length, groups }; SC.key = ""; }
+  const sc = savedCourse(base.venue);
+  if(sc && canAutoCourse(c, sc)){ await applySavedCourse(c, sc); return { course: sc.name, moved: late.length, groupsRemoved: groups }; }
+  return { course: null, moved: late.length, groupsRemoved: groups };
 }
 $("#tnForm").addEventListener("submit", async e => {
   e.preventDefault(); const d = $("#tnDialog"), id = +d.dataset.id || null, btn = $("#tnOk"); btn.disabled = true; $("#tnMsg").textContent = "Saving…";
   try{
     const days = Math.max(1, Math.min(30, +$("#tnDays").value || 1));
-    const base = { name: $("#tnName").value.trim(), venue: $("#tnVenue").value.trim() || null, start_date: $("#tnStart").value, end_date: plusDays($("#tnStart").value, days - 1), days, status: $("#tnStatus").value };
-    if(id){ await saveTournamentDetails(id, base); d.close(); toast("Tournament saved"); route(); return; }
+    const base = { name: $("#tnName").value.trim(), venue: cleanVenue($("#tnVenue").value), start_date: $("#tnStart").value, end_date: plusDays($("#tnStart").value, days - 1), days, status: $("#tnStatus").value };
+    if(id){ const r = await saveTournamentDetails(id, base); d.close(); toast(r.groupsRemoved ? "Tournament saved · redo the tee groups on the Schedule page" : r.course ? `Tournament saved · course card filled from ${r.course}` : "Tournament saved"); route(); return; }
     const { data:c, error } = await supabaseClient.from("cities").insert({ ...base, status: "upcoming", holes_count: 18, rounds_count: 1, handicap_method: "registered",
       phase: "game", scoring_open: false, sort_order: S.cities.length + 1, created_by: S.email, format: { chosen: [] } }).select().single();
     if(error) throw error;
     S.cities.push(c); S.holesBy.set(c.id, []); S.ev.set(c.id, { cards: new Map(), at: new Date() });
-    d.close(); toast(`${c.name} created · now choose its format and course`); S.setupCity = c.id; location.hash = "setup"; route();
+    const sc = savedCourse(c.venue); let filled = false;
+    if(sc && canAutoCourse(c, sc)){ try{ await applySavedCourse(c, sc); filled = true; }catch(x){ console.warn(x); } }
+    d.close(); toast(filled ? `${c.name} created · course card filled from ${sc.name} · now choose its format` : `${c.name} created · now choose its format and course`); S.setupCity = c.id; location.hash = "setup"; route();
   }catch(err){ console.error(err); $("#tnMsg").textContent = err.message || "Could not save"; }
   finally{ btn.disabled = false; }
 });
@@ -889,6 +939,7 @@ async function renderSchedule(){
   v.innerHTML = `
     <div class="h-row"><h2>Schedule</h2><span class="sub">Tee times and playing groups · admin only, players never see this page</span></div><div class="hr"></div>
     ${pickerHTML("scPk", c.id, false)}
+    ${S.schedNotice?.city === c.id ? `<div class="impwarn" id="scNotice"><div>⚠ ${esc(c.name)} was shortened to ${S.schedNotice.days} day${S.schedNotice.days > 1 ? "s" : ""}. ${S.schedNotice.groups ? `${S.schedNotice.groups} saved tee group(s) for the removed day(s) were deleted. ` : ""}${S.schedNotice.moved ? `${S.schedNotice.moved} player(s) moved to Day ${S.schedNotice.days} and aren't in a group yet. ` : ""}Please check the days and redo the groups below, then Save.</div><button type="button" class="btn btn-ghost" id="scNoticeOk" style="margin-top:6px">Got it</button></div>` : ""}
     ${nDays(c) > 1 || (c.rounds_count || 1) > 1 ? `<div class="toolbar">${nDays(c) > 1 ? `<div class="seg" id="scDay">${Array.from({length: nDays(c)}, (_, i) => `<button type="button" data-d="${i+1}" class="${SC.day===i+1?"on":""}">Day ${i+1} · ${dayDate(c, i+1)}</button>`).join("")}</div>` : ""}${(c.rounds_count || 1) > 1 ? `<div class="seg" id="scRound">${Array.from({length: c.rounds_count}, (_, i) => `<button type="button" data-r="${i+1}" class="${SC.round===i+1?"on":""}">Round ${i+1}</button>`).join("")}</div>` : ""}</div>` : ""}
     ${!ready ? `<div class="panel"><h3>Finish tournament setup first</h3><p class="hint">The schedule opens once the format, course card and players are set up for ${esc(c.name)}.</p><button class="btn btn-primary" id="scGoSetup">Go to Tournament setup</button></div>` : `
     <div class="panel"><h3>Make groups automatically</h3><p class="hint">${ps.length} player${ps.length===1?"":"s"} ${nDays(c) > 1 ? `on Day ${SC.day}` : "in this tournament"}. Groups are filled in the order you choose; you can swap anyone afterwards.</p>
@@ -905,6 +956,7 @@ async function renderSchedule(){
         : `<p class="muted">No groups yet. Use <b>Make groups</b> above, or add them one by one.</p>`}
       <p class="hint" style="margin-top:10px">${free.length ? `<b>Not in a group yet (${free.length}):</b> ${free.map(p => esc(p.full_name)).join(", ")}` : ps.length ? "✓ Every player is in a group." : ""}</p></div>`}`;
   wirePicker($("#scPk"), id => { if(id == null){ toast("No tournaments match those filters"); return; } if(SC.dirty && !confirm("Discard unsaved schedule changes?")) return renderSchedule(); SC.city = id; SC.key = ""; renderSchedule(); }, false);
+  $("#scNoticeOk")?.addEventListener("click", () => { S.schedNotice = null; $("#scNotice").remove(); });
   v.querySelectorAll("#scDay button").forEach(b => b.addEventListener("click", () => { if(SC.dirty && !confirm("Discard unsaved schedule changes?")) return; SC.day = +b.dataset.d; renderSchedule(); }));
   v.querySelectorAll("#scRound button").forEach(b => b.addEventListener("click", () => { if(SC.dirty && !confirm("Discard unsaved schedule changes?")) return; SC.round = +b.dataset.r; renderSchedule(); }));
   $("#scGoSetup")?.addEventListener("click", () => { S.setupCity = c.id; location.hash = "setup"; });
@@ -1599,7 +1651,7 @@ function renderSetup(){
         <div class="panel" id="tdPanel"><h3>Tournament details</h3><p class="hint">Entered when the tournament was created. Change them here whenever you need to.</p>
           <div class="fgrid tdgrid">
             <label class="wide">Tournament name<input id="tdName" maxlength="80" value="${esc(c.name)}"></label>
-            <label class="wide">Venue / golf course<input id="tdVenue" maxlength="120" value="${esc(c.venue||"")}" placeholder="e.g. Qutab Golf Course, New Delhi"></label>
+            <label class="wide">Venue / golf course<input id="tdVenue" maxlength="120" list="courseList" autocomplete="off" value="${esc(c.venue||"")}" placeholder="e.g. Qutab Golf Course"></label>
             <label>Start date<input type="date" id="tdStart" value="${esc(c.start_date||"")}"></label>
             <label>Number of days<input type="number" id="tdDays" min="1" max="30" value="${c.days||1}"></label>
             <label class="wide">End date<input type="date" id="tdEnd" value="${esc(c.end_date||c.start_date||"")}"></label>
@@ -1653,7 +1705,8 @@ function renderSetup(){
           <div class="actions"><span class="msg" id="fMsg"></span><button class="btn btn-primary" id="fSave">Save competition format</button></div>
         </div>
       </div>
-      <div class="panel"><h3>Course card</h3><p class="hint">Par, stroke index (1 = hardest, each used once) and yards from each tee.</p>
+      <div class="panel"><h3>Course card</h3><p class="hint">Par, stroke index (1 = hardest, each used once) and yards from each tee. Saving it also keeps it as a saved course under the venue name${c.venue ? ` (<b>${esc(c.venue)}</b>)` : ""}, ready for the next tournament there.</p>
+        ${S.courses.length ? `<div class="cpick"><label>Use a saved course<select id="ctPick"><option value="">Choose a course…</option>${S.courses.map(x => `<option value="${x.id}" ${savedCourse(c.venue)?.id === x.id ? "selected" : ""}>${esc(x.name)} · ${x.holes.length} holes · par ${coursePar(x)}</option>`).join("")}</select></label><button type="button" class="btn btn-ghost" id="ctUse">Fill course card</button></div>` : ""}
         <div class="tees"><span class="tl">Tees</span><div id="teeEd" class="teelist"></div><button type="button" class="btn btn-ghost addtee" id="teeAdd">+ Add tee</button></div>
         <div style="overflow-x:auto"><table class="ct"><thead><tr id="ctHead"></tr></thead><tbody id="ctBody"></tbody></table></div>
         <div class="actions"><span class="msg" id="ctMsg"></span><button class="btn btn-ghost" id="ctFill">Fill blanks with a standard layout</button><button class="btn btn-primary" id="ctSave">Save course</button></div>
@@ -1770,8 +1823,9 @@ function renderSetup(){
     if(!start){ m.textContent = "Pick a start date."; return; }
     btn.disabled = true; m.textContent = "Saving…";
     try{
-      await saveTournamentDetails(c.id, { name, venue: $("#tdVenue").value.trim() || null, start_date: start, end_date: plusDays(start, days - 1), days });
-      toast(`${name} details saved`); renderSetup();
+      const r = await saveTournamentDetails(c.id, { name, venue: cleanVenue($("#tdVenue").value), start_date: start, end_date: plusDays(start, days - 1), days });
+      toast(r.course ? `${name} details saved · course card filled from ${r.course}` : `${name} details saved`); renderSetup();
+      if(r.groupsRemoved){ $("#tdMsg").innerHTML = `Saved. ${r.groupsRemoved} tee group(s) for the removed day(s) were deleted. <a href="#schedule" class="btn btn-ghost" id="tdGoSched" style="margin-left:6px">Redo groups on Schedule</a>`; $("#tdGoSched").addEventListener("click", () => { SC.city = c.id; }); }
     }catch(err){ m.textContent = err.message === "Cancelled" ? "Not saved." : (err.message || "Could not save"); btn.disabled = false; }
   });
 
@@ -1853,6 +1907,18 @@ function renderSetup(){
     Object.assign(c, patch); m.textContent = "Saved ✓"; toast(`${c.name}: ${draft.holes} holes × ${draft.rounds} round${draft.rounds>1?"s":""} saved`); drawStart();
   });
 
+  // fill the card on screen from a saved course (nothing is saved until "Save course")
+  function fillFromCourse(course, auto){
+    draft.tees = course.tees.map(t => ({...t})); rows.clear();
+    course.holes.forEach(h => rows.set(h.hole, { hole: h.hole, par: h.par, stroke_index: h.stroke_index, yards: {...(h.yards || {})} }));
+    const was = draft.holes; draft.holes = course.holes.length;
+    drawTees(); drawCourse(); validate(true);
+    const m = $("#ctMsg"); m.className = "msg";
+    m.textContent = `${auto ? "Filled in from your saved course" : "Filled from"} ${course.name} (par ${coursePar(course)}${was !== draft.holes ? `, ${draft.holes} holes` : ""}). Check it, then click Save course.`;
+  }
+  $("#ctUse")?.addEventListener("click", () => { const x = S.courses.find(x => x.id === +$("#ctPick").value); if(!x){ toast("Choose a saved course first"); return; } fillFromCourse(x, false); });
+  { const sc = savedCourse(c.venue); if(sc && canAutoCourse(c, sc)) fillFromCourse(sc, true); }   // no card yet, venue is a saved course: show it ready to save
+
   $("#ctFill").addEventListener("click", () => {
     const P18 = [4,4,3,5,4,4,3,4,5, 4,3,4,5,4,4,3,5,4], SI18 = [7,3,15,11,1,9,17,5,13, 8,16,2,12,6,10,18,14,4];
     const n = draft.holes, order = Array.from({length:n}, (_, i) => [SI18[i % 18] + 18 * Math.floor(i / 18), i]).sort((a,b) => a[0]-b[0]);
@@ -1892,7 +1958,8 @@ function renderSetup(){
       const f = await supabaseClient.from("cities").update({ holes_count: draft.holes }).eq("id", c.id);
       if(!f.error) c.holes_count = draft.holes;
     }
-    m.textContent = `Course saved ✓ · par ${payload.reduce((n,r)=>n+r.par,0)}`; toast(`${c.name} course card saved`); drawStart();
+    const kept = await rememberCourse(c);
+    m.textContent = `Course saved ✓ · par ${payload.reduce((n,r)=>n+r.par,0)}${kept ? ` · kept as saved course "${savedCourse(c.venue)?.name || c.venue}"` : c.venue ? "" : " · add a venue in Tournament details to keep it as a saved course"}`; toast(`${c.name} course card saved`); drawStart();
   });
 
   function drawStart(){
