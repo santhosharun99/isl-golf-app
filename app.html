@@ -231,6 +231,9 @@ table.card9 .tot small{display:block;font-weight:500;font-size:10.5px;color:var(
 .panel .hint{font-size:12px;color:var(--muted);margin:0 0 14px}
 .fgrid{display:grid;gap:12px}
 .fgrid label{font-size:12px}
+.tdgrid{grid-template-columns:1fr 1fr}.tdgrid .wide{grid-column:1/-1}
+.tdgrid label{display:grid;gap:4px}.tdgrid input{font:inherit;border:1px solid var(--line);border-radius:8px;padding:8px 10px;color:var(--ink);background:#fff;min-width:0;width:100%;box-sizing:border-box}
+.tdgrid input:focus{outline:none;border-color:var(--olive);box-shadow:0 0 0 3px rgba(110,110,115,.15)}
 .fgrid select,.fgrid input[type=number],.ct input,.ct select,.hp input{font:inherit;border:1px solid var(--line);border-radius:8px;padding:8px 10px;color:var(--ink);background:#fff}
 .fgrid select:focus,.ct input:focus,.ct select:focus,.hp input:focus{outline:none;border-color:var(--olive);box-shadow:0 0 0 3px rgba(110,110,115,.15)}
 .seg{display:flex;gap:6px;flex-wrap:wrap}
@@ -809,17 +812,24 @@ $("#tnDelete").addEventListener("click", async () => {
   S.cities = S.cities.filter(x => x.id !== id); S.players = S.players.filter(p => p.city_id !== id);
   [S.sCity, S.pCity, S.setupCity] = [null, "all", null]; $("#tnDialog").close(); toast(`${c.name} deleted`); route();
 });
+// Save a tournament's basic details (name, venue, dates). Used by the Edit dialog and by Tournament setup.
+// If the event gets shorter, players on a day that no longer exists are moved to the last day (after a confirm).
+async function saveTournamentDetails(id, base){
+  const late = playersIn(id).filter(p => (p.play_day || 1) > base.days);
+  if(late.length){
+    if(!confirm(`${late.length} player(s) are on a day after Day ${base.days}. Move them to Day ${base.days}?`)) throw new Error("Cancelled");
+    const ids = late.map(p => p.id); const { error:e2 } = await supabaseClient.from("participants").update({ play_day: base.days }).in("id", ids); if(e2) throw e2;
+    S.players.forEach(p => { if(ids.includes(p.id)) p.play_day = base.days; });
+  }
+  const { error } = await supabaseClient.from("cities").update(base).eq("id", id); if(error) throw error;
+  Object.assign(cityById(id), base);
+}
 $("#tnForm").addEventListener("submit", async e => {
   e.preventDefault(); const d = $("#tnDialog"), id = +d.dataset.id || null, btn = $("#tnOk"); btn.disabled = true; $("#tnMsg").textContent = "Saving…";
   try{
     const days = Math.max(1, Math.min(30, +$("#tnDays").value || 1));
     const base = { name: $("#tnName").value.trim(), venue: $("#tnVenue").value.trim() || null, start_date: $("#tnStart").value, end_date: plusDays($("#tnStart").value, days - 1), days, status: $("#tnStatus").value };
-    if(id && playersIn(id).some(p => (p.play_day || 1) > days)){ const n = playersIn(id).filter(p => (p.play_day || 1) > days).length; if(!confirm(`${n} player(s) are on a day after Day ${days}. Move them to Day ${days}?`)) throw new Error("Cancelled");
-      const ids = playersIn(id).filter(p => (p.play_day || 1) > days).map(p => p.id); const { error:e2 } = await supabaseClient.from("participants").update({ play_day: days }).in("id", ids); if(e2) throw e2; S.players.forEach(p => { if(ids.includes(p.id)) p.play_day = days; }); }
-    if(id){
-      const { error } = await supabaseClient.from("cities").update(base).eq("id", id); if(error) throw error;
-      Object.assign(cityById(id), base); d.close(); toast("Tournament saved"); route(); return;
-    }
+    if(id){ await saveTournamentDetails(id, base); d.close(); toast("Tournament saved"); route(); return; }
     const { data:c, error } = await supabaseClient.from("cities").insert({ ...base, status: "upcoming", holes_count: 18, rounds_count: 1, handicap_method: "registered",
       phase: "game", scoring_open: false, sort_order: S.cities.length + 1, created_by: S.email, format: { chosen: [] } }).select().single();
     if(error) throw error;
@@ -1586,6 +1596,16 @@ function renderSetup(){
     ${pickerHTML("suPk", c.id, false)}
     <div class="setup-grid">
       <div style="display:grid;gap:16px">
+        <div class="panel" id="tdPanel"><h3>Tournament details</h3><p class="hint">Entered when the tournament was created. Change them here whenever you need to.</p>
+          <div class="fgrid tdgrid">
+            <label class="wide">Tournament name<input id="tdName" maxlength="80" value="${esc(c.name)}"></label>
+            <label class="wide">Venue / golf course<input id="tdVenue" maxlength="120" value="${esc(c.venue||"")}" placeholder="e.g. Qutab Golf Course, New Delhi"></label>
+            <label>Start date<input type="date" id="tdStart" value="${esc(c.start_date||"")}"></label>
+            <label>Number of days<input type="number" id="tdDays" min="1" max="30" value="${c.days||1}"></label>
+            <label class="wide">End date<input type="date" id="tdEnd" value="${esc(c.end_date||c.start_date||"")}"></label>
+          </div>
+          <div class="actions"><span class="msg" id="tdMsg"></span><button class="btn btn-primary" id="tdSave">Save details</button></div>
+        </div>
         <div class="panel startp" id="startPanel"></div>
         <div class="panel phase ${F.handicap==="system36"||players.some(p=>p.hcp_mode==="super36")?"":"hidden"}"><h3>Tournament phase</h3><p class="hint">Run the handicap round first. The full-game scorecard opens for everyone only when you switch to Full game.</p>
           <div class="phases" id="phSeg">
@@ -1740,6 +1760,20 @@ function renderSetup(){
     $("#suRoundsN").classList.add("hidden"); setRounds(+b.dataset.n); }));
   $("#suRoundsN").addEventListener("change", e => setRounds(+e.target.value, true));
   wirePicker($("#suPk"), id => { if(id == null){ toast("No tournaments match those filters"); renderSetup(); return; } S.setupCity = id; renderSetup(); }, false);
+  // Tournament details: end date follows start date + days; picking an end date sets the days
+  const tdSync = () => { const n = Math.max(1, Math.min(30, +$("#tdDays").value || 1)); if($("#tdStart").value) $("#tdEnd").value = plusDays($("#tdStart").value, n - 1); };
+  $("#tdStart").addEventListener("change", tdSync); $("#tdDays").addEventListener("input", tdSync);
+  $("#tdEnd").addEventListener("change", e => { const a = new Date($("#tdStart").value + "T00:00:00"), b = new Date(e.target.value + "T00:00:00"); const n = Math.round((b - a) / 864e5) + 1; if(n >= 1 && n <= 30) $("#tdDays").value = n; else tdSync(); });
+  $("#tdSave").addEventListener("click", async () => {
+    const m = $("#tdMsg"), btn = $("#tdSave"), name = $("#tdName").value.trim(), start = $("#tdStart").value, days = Math.max(1, Math.min(30, +$("#tdDays").value || 1));
+    if(!name){ m.textContent = "Give the tournament a name."; return; }
+    if(!start){ m.textContent = "Pick a start date."; return; }
+    btn.disabled = true; m.textContent = "Saving…";
+    try{
+      await saveTournamentDetails(c.id, { name, venue: $("#tdVenue").value.trim() || null, start_date: start, end_date: plusDays(start, days - 1), days });
+      toast(`${name} details saved`); renderSetup();
+    }catch(err){ m.textContent = err.message === "Cancelled" ? "Not saved." : (err.message || "Could not save"); btn.disabled = false; }
+  });
 
   // ---- competition format wiring
   const HCP_HELP = { admin: "Each player's handicap comes from the list below: an approved number, or the result of their handicap round (method below).", system36: "Super 36: handicap = start value − points earned on the day's card. Set the points table below (standard: par or better 2, bogey 1, double+ 0). No pre-set handicaps needed.", peoria: "Pick hidden holes. Handicap = over-par on those holes (each capped at double bogey), scaled to the round.", none: "Everyone plays off scratch." };
