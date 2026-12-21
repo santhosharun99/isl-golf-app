@@ -214,6 +214,7 @@ main{padding:18px 18px calc(110px + env(safe-area-inset-bottom))!important}
 .mehero b{display:block;font-family:var(--serif);font-size:30px;font-weight:500;line-height:1.1;margin-top:4px}
 .mehero small{font-size:12px;opacity:.75}
 .mh-stat{border-left:1px solid rgba(255,255,255,.18);padding-left:12px}
+.lb .prz{display:inline-block;margin-left:6px;padding:1px 6px;border-radius:9px;font-size:10px;font-weight:600;background:#e9f7ef;color:#11643a;vertical-align:1px}.lb .prz.won{background:#fff4e0;color:#8a5300}
 .mh-trio{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}.mh-trio>div{min-width:0}
 .mehero:has(.mh-trio){grid-template-columns:minmax(0,.75fr) minmax(0,1.6fr)}
 .mh-trio span{font-size:10px;letter-spacing:.1em}.mh-trio b{font-size:clamp(19px,6.4vw,26px);white-space:nowrap}.mh-trio .net b{font-weight:600}
@@ -507,31 +508,38 @@ function renderLeaderboard(){
     .map(p => G.calcFromGame(F, p) ? { ...p, playing_handicap: G.gameHandicap(F, course(), field.cards.get(p.id) || (p.is_me ? card : null)).hcp } : p);   // calculated handicaps, for prize categories
   const CATS = (city.format && city.format.categories) || [], basis = city.format && city.format.cat_basis;
   const meP = { ...P, playing_handicap: eff() };
-  const myCats0 = CATS.filter(k => G.inCategory(k, meP, basis));   // players only see the categories they play in
+  const myCats0 = CATS.filter(k => G.playsIn(city.format, k, meP, basis));   // players only see the categories they play in
   if(LBCAT !== "all" && !myCats0.some(k => k.id === LBCAT)) LBCAT = "all";
   const K = myCats0.find(k => k.id === LBCAT);
-  const strokeLb = ["stroke","eclectic","erado"].includes(F.scoring) || (K && K.rank);
+  const strokeLb = ["stroke","eclectic","erado"].includes(F.scoring) || (K && K.rank) || (!K && !!(city.format && city.format.prize_rules) && (!F.team_format || F.team_format === "none"));
   const hcpOf = r => F.handicap==="none" ? 0 : r.sc.played ? (r.sc.hcpKnown ? r.sc.hcp : "~" + r.sc.hcp) : (F.handicap==="admin" ? (r.playing_handicap ?? "–") : "–");
   const netOf = r => { if(!r.sc.played) return "–"; const h = F.handicap==="none" ? 0 : r.sc.hcp; return r.sc.complete ? r.sc.gross - (h || 0) : `${r.sc.gross - (h || 0)}*`; };
-  const players = players0.filter(p => (DAYS <= 1 || LBDAY === "all" || (p.play_day || 1) === +LBDAY) && (!K || G.inCategory(K, p, basis)));
+  const players = players0.filter(p => (DAYS <= 1 || LBDAY === "all" || (p.play_day || 1) === +LBDAY) && G.playsIn(city.format, K, p, basis));
   const myCats = myCats0;
   const catTabs = myCats.length ? `<div class="cattabs"><button type="button" data-cat="all" class="${LBCAT==="all"?"on":""}">Overall</button>${myCats.map(k => `<button type="button" data-cat="${k.id}" class="${LBCAT===k.id?"on":""} ${myCats.includes(k)?"mine":""}">${esc(k.name)}</button>`).join("")}</div>
     ${myCats.length ? `<p class="mycats">You compete in: <b>Overall</b>${myCats.map(k => `, <b>${esc(k.name)}</b>`).join("")}</p>` : ""}` : "";
-  const rows = G.leaderboard(G.rankFormat(F, K), course(), city.rounds_count, players, field.cards);
+  const FR = K ? G.rankFormat(F, K) : G.overallFormat(F);
+  const PR = !!(city.format && city.format.prize_rules) && !field.restricted && (!F.team_format || F.team_format === "none");
+  let rows = G.leaderboard(FR, course(), city.rounds_count, players, field.cards);
+  if(PR){   // one prize per player, decided over the whole tournament: Overall (best gross) first, then categories in order
+    const all = k => G.leaderboard(k ? G.rankFormat(F, k) : G.overallFormat(F), course(), city.rounds_count, players0.filter(p => G.playsIn(city.format, k, p, basis)), field.cards);
+    const won = G.prizeWinners([{ key: "all", name: "Overall", rows: all(null) }, ...CATS.map(k => ({ key: k.id, name: k.name, rows: all(k) }))]);
+    rows = G.applyPrizes(rows, won, K ? K.id : "all");
+  }
   const dayTabs = DAYS > 1 ? `<div class="rtabs daytabs"><button type="button" data-day="all" class="${LBDAY==="all"?"on":""}">All days</button>${Array.from({length: DAYS}, (_, i) => { const x = d0(city.start_date); x.setDate(x.getDate() + i); return `<button type="button" data-day="${i+1}" class="${LBDAY===String(i+1)?"on":""}">Day ${i+1} · ${x.getDate()} ${MON[x.getMonth()]}</button>`; }).join("")}</div>` : "";
   const started = rows.filter(r => r.sc.played), done = rows.filter(r => r.sc.complete);
   const net = F.scoring === "stroke" && F.basis === "net" && F.handicap !== "none";
   $("#v-leaderboard").innerHTML = `
     <div class="lbh"><div><h2>Leaderboard</h2><small>${esc(G.LABELS.scoring[F.scoring])} · ${holes.length} holes${city.rounds_count>1?` × ${city.rounds_count}`:""} · ${started.length}/${rows.length} on course</small></div><button class="refresh" id="rf" aria-label="Refresh" title="Updated ${hhmm}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 11a8 8 0 1 0-2.3 5.7M20 4v7h-7" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/></svg></button></div>
-    ${(() => { const me = rows.find(r => r.is_me); if(!me) return ""; return `<div class="mehero"><div class="mh-pos"><span>Your position${K ? ` · ${esc(K.name)}` : ""}</span><b>${me.pos ? (me.tie?"T":"") + me.pos : "–"}</b><small>of ${rows.length}</small></div><div class="mh-stat">${strokeLb ? `<div class="mh-trio"><div><span>Gross</span><b>${me.sc.played ? me.sc.gross : "–"}</b></div><div><span>HCP</span><b>${hcpOf(me)}</b></div><div class="net"><span>Net</span><b>${netOf(me)}</b></div></div>` : `<span>${esc(G.metricLabel(F))}</span><b>${G.fmtMetric(F, me.sc)}</b>`}</div></div>`; })()}
+    ${(() => { const me = rows.find(r => r.is_me); if(!me) return ""; return `<div class="mehero"><div class="mh-pos"><span>Your position${K ? ` · ${esc(K.name)}` : ""}</span><b>${me.wonElsewhere ? "★" : me.pos ? (me.tie?"T":"") + me.pos : "–"}</b><small>${me.wonElsewhere ? `${me.wonElsewhere === "Overall" ? "Gross" : esc(me.wonElsewhere)} ${city.status === "completed" ? "winner" : "leader"}` : `of ${rows.length}`}</small></div><div class="mh-stat">${strokeLb ? `<div class="mh-trio"><div><span>Gross</span><b>${me.sc.played ? me.sc.gross : "–"}</b></div><div><span>HCP</span><b>${hcpOf(me)}</b></div><div class="net"><span>Net</span><b>${netOf(me)}</b></div></div>` : `<span>${esc(G.metricLabel(F))}</span><b>${G.fmtMetric(F, me.sc)}</b>`}</div></div>`; })()}
     ${catTabs}${dayTabs}
     ${field.restricted ? `<div class="banner closed">The organisers have hidden the full leaderboard ${F.lb_visibility==="final"?"until the event is completed":"for this event"}. You can still see your own position below.</div>` : ""}
     <table class="lb"><thead><tr><th style="text-align:left">#</th><th>Player</th>${strokeLb ? `<th>Gross</th><th>HCP</th><th>Net</th>` : `<th class="hide">HCP</th><th class="hide">Gross</th><th>${esc(G.metricLabel(F))}</th>`}</tr></thead><tbody>
     ${rows.map((r,i) => { const q = !field.restricted && r.sc.complete && done.indexOf(r) > -1 && done.indexOf(r) < F.qualifiers;
-      return `<tr class="${q?"q":""} ${r.is_me?"me":""} ${r.sc.played?"":"ns"}"><td class="pos num">${r.pos ? (r.tie?"T":"") + r.pos : "–"}</td><td><span class="nm">${esc(r.full_name)}</span><span class="cl">${esc(r.home_club)}</span></td>
+      return `<tr class="${q?"q":""} ${r.is_me?"me":""} ${r.sc.played?"":"ns"}"><td class="pos num">${r.pos ? (r.tie?"T":"") + r.pos : "–"}</td><td><span class="nm">${esc(r.full_name)}</span>${r.wonElsewhere ? `<span class="prz won">${r.wonElsewhere === "Overall" ? "Gross" : esc(r.wonElsewhere)} ${city.status === "completed" ? "winner" : "leader"}</span>` : r.alsoLeads ? `<span class="prz won">${esc(r.alsoLeads)} ${city.status === "completed" ? "winner" : "leader"}</span>` : r.leader && PR ? `<span class="prz">${K ? "" : "Gross "}${city.status === "completed" ? (K ? "Winner" : "winner") : (K ? "Leader" : "leader")}</span>` : ""}<span class="cl">${esc(r.home_club)}</span></td>
       ${strokeLb ? `<td class="num">${r.sc.played?r.sc.gross:"–"}</td><td class="num">${hcpOf(r)}</td><td class="num net">${netOf(r)}</td>` : `<td class="hide num">${hcpOf(r)}</td><td class="hide num">${r.sc.played?r.sc.gross:"–"}</td><td class="num net">${G.fmtMetric(F, r.sc)}</td>`}</tr>`; }).join("")}
     </tbody></table>
-    <p class="legend">${strokeLb ? "Net = gross − handicap. * = card not finished yet (net counts the holes played so far)." : "Ranked on points for the holes played."} ~ = handicap still being worked out. ${field.restricted||!F.qualifiers?"":`Shaded: top ${F.qualifiers} finished cards make the cut.`} Updates every 30 seconds · last ${hhmm}.</p>`;
+    <p class="legend">${PR ? `${K ? "" : "Overall is ranked on best gross. "}Each player can win only one prize: the Overall is decided first, so its winner is shown but the next player leads the other categories. ` : ""}${strokeLb ? "Net = gross − handicap. * = card not finished yet (net counts the holes played so far)." : "Ranked on points for the holes played."} ~ = handicap still being worked out. ${field.restricted||!F.qualifiers?"":`Shaded: top ${F.qualifiers} finished cards make the cut.`} Updates every 30 seconds · last ${hhmm}.</p>`;
   $("#rf").addEventListener("click", async () => { await loadField(); renderLeaderboard(); });
   document.querySelectorAll(".cattabs button").forEach(b => b.addEventListener("click", () => { LBCAT = b.dataset.cat; renderLeaderboard(); }));
   document.querySelectorAll(".daytabs button").forEach(b => b.addEventListener("click", () => { LBDAY = b.dataset.day; renderLeaderboard(); }));

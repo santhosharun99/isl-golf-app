@@ -431,6 +431,50 @@ export function inCategory(cat, p, basis = "playing") {
   if (cat.hmax != null && cat.hmax !== "" && +h > +cat.hmax) return false;
   return true;
 }
+/* ---- Prize rules (format.prize_rules) ----
+ * 1. Everyone plays the Overall, ranked on best gross.
+ * 2. Women and age categories are "own group" categories: a player who belongs to one (by gender / age) plays only
+ *    the Overall and that category, never the handicap (or other open) categories.
+ * 3. One prize per player: the Overall winner is decided first, then each category in its listed order;
+ *    a player who has already won is shown in later categories but the next player leads that category. */
+const setv = v => v != null && v !== "";
+export const ownGroup = cat => !!cat && (cat.gender === "F" || setv(cat.amin) || setv(cat.amax));
+const inGroup = (cat, p) => inCategory({ ...cat, hmin: null, hmax: null }, p);   // by gender / age only
+/** Does player p compete in category cat (null = Overall), taking the prize rules into account? */
+export function playsIn(format, cat, p, basis) {
+  if (!cat) return true;
+  if (!inCategory(cat, p, basis)) return false;
+  if (!format || !format.prize_rules || ownGroup(cat)) return true;
+  return !(format.categories || []).some(k => ownGroup(k) && inGroup(k, p));
+}
+/** Ranking used for the Overall board: best gross under the prize rules, otherwise the tournament's own format. */
+export function overallFormat(fmt) {
+  return fmt && fmt.prize_rules && (!fmt.team_format || fmt.team_format === "none") ? rankFormat(fmt, { rank: "gross" }) : fmt;
+}
+/** boards: [{ key, name, rows }] in prize order (Overall first). Returns Map player id -> { key, name } of the prize that player takes. */
+export function prizeWinners(boards) {
+  const won = new Map();
+  for (const b of boards) { const r = (b.rows || []).find(x => x.sc && x.sc.played > 0 && !won.has(x.id)); if (r) won.set(r.id, { key: b.key, name: b.name }); }
+  return won;
+}
+/** Positions for one board with players who won a different prize set aside (they keep their row, marked wonElsewhere). */
+export function applyPrizes(rows, won, key) {
+  // The Overall is decided first, so its positions never change: category leaders there just get a tag.
+  if (key === "all") return rows.map(r => { const w = won.get(r.id); return { ...r, leader: !!w && w.key === "all", alsoLeads: w && w.key !== "all" ? w.name : null }; });
+  let n = 0, prevOrig = null, prevRow = null;
+  const out = rows.map(r => {
+    const other = won.has(r.id) && won.get(r.id).key !== key ? won.get(r.id).name : null;
+    if (other) return { ...r, pos: null, tie: false, wonElsewhere: other };
+    if (!r.sc || !r.sc.played) return { ...r };
+    n++;
+    const x = { ...r, tie: false, leader: false };
+    if (prevRow && r.pos === prevOrig) { x.pos = prevRow.pos; x.tie = true; prevRow.tie = true; } else x.pos = n;
+    prevOrig = r.pos; prevRow = x; return x;
+  });
+  out.forEach(r => { if (r.pos === 1 && !r.wonElsewhere) r.leader = true; });
+  return out;
+}
+
 /** A category can rank by best gross or best net strokes instead of the tournament's own format. */
 export function rankFormat(fmt, cat) {
   if (!cat || !cat.rank) return fmt;

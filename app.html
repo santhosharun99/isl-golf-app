@@ -239,7 +239,7 @@ table.card9 .tot small{display:block;font-weight:500;font-size:10.5px;color:var(
 .ccentered{border:1px solid var(--line);border-radius:10px;padding:10px 12px;margin:0 0 12px;background:#fafafa}.cce-head{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-bottom:6px}.cce-head .btn{margin-left:auto}
 .ccentered .card9{font-size:12px}
 .idlebox{margin-top:22px}.idlebox h3{font-size:17px;margin:0 0 2px}.idletbl td.ccell{display:flex;gap:8px;justify-content:flex-end;flex-wrap:wrap}
-.catn{display:grid;gap:1px;line-height:1.2}.catwhy{font-size:10.5px;color:#8a5300;white-space:normal}
+.catprize{display:flex;gap:8px;align-items:flex-start;margin:10px 2px 2px;font-size:12.5px;line-height:1.45;color:#3a3a3c}.catprize input{margin-top:3px}.catn{display:grid;gap:1px;line-height:1.2}.pill.prz{background:#e9f7ef;color:#11643a;font-size:10.5px;margin-left:4px}.pill.prz.won{background:#fff4e0;color:#8a5300}.catwhy{font-size:10.5px;color:#8a5300;white-space:normal}
 .cpick{display:flex;gap:10px;align-items:flex-end;flex-wrap:wrap;margin:0 0 12px;padding:10px 12px;border:1px solid var(--line);border-radius:10px;background:#fafafa}.cpick label{display:grid;gap:4px;font-size:12px;flex:1 1 220px}.cpick select{font:inherit;border:1px solid var(--line);border-radius:8px;padding:8px 10px;background:#fff;color:var(--ink)}
 .tdgrid{grid-template-columns:1fr 1fr}.tdgrid .wide{grid-column:1/-1}
 .tdgrid label{display:grid;gap:4px}.tdgrid input{font:inherit;border:1px solid var(--line);border-radius:8px;padding:8px 10px;color:var(--ink);background:#fff;min-width:0;width:100%;box-sizing:border-box}
@@ -696,11 +696,27 @@ const legs = () => S.cities.filter(c => !c.is_final);
 const finale = () => S.cities.find(c => c.is_final);
 const cityById = id => S.cities.find(c => c.id === id);
 const playersIn = cid => S.players.filter(p => p.city_id === cid);
+// ranking used for one board: a category's own ranking, or the Overall (best gross under the prize rules)
+const boardFmt = (c, K) => K ? G.rankFormat(fmtOf(c), K) : G.overallFormat(fmtOf(c));
+const prizeOn = c => !!c?.format?.prize_rules && (fmtOf(c).team_format || "none") === "none";
+function boardRows(c, ev, day, K){
+  const ps = playersIn(c.id).filter(p => (!day || day === "all" || (p.play_day || 1) === +day) && G.playsIn(c.format, K, { ...p, playing_handicap: effHcp(p) }, c.format?.cat_basis));
+  return G.leaderboard(boardFmt(c, K), courseOf(c), c.rounds_count || 1, ps.map(p => ({ ...p, playing_handicap: effHcp(p) })), ev.cards);
+}
+// one prize per player, decided on the whole tournament (all days): Overall first, then the categories in order
+const PRIZES = new WeakMap();
+function prizeMap(c, ev){
+  const key = JSON.stringify([c.format?.categories, c.format?.cat_basis, playersIn(c.id).map(p => [p.id, p.gender, p.age, p.hcp_mode, p.playing_handicap, p.handicap_index])]), hit = PRIZES.get(ev);
+  if(hit && hit.key === key) return hit.won;
+  const won = G.prizeWinners([{ key: "all", name: "Overall", rows: boardRows(c, ev, "all", null) },
+    ...(c.format?.categories || []).map(k => ({ key: k.id, name: k.name, rows: boardRows(c, ev, "all", k) }))]);
+  PRIZES.set(ev, { key, won }); return won;
+}
 function leaderboard(cid, all, day, cat){
   const c = cityById(cid), ev = S.ev?.get(cid); if(!ev) return [];
   const K = cat && cat !== "all" ? (c.format?.categories || []).find(k => k.id === cat) : null;
-  const ps = playersIn(cid).filter(p => (!day || day === "all" || (p.play_day || 1) === +day) && (!K || G.inCategory(K, { ...p, playing_handicap: effHcp(p) }, c.format?.cat_basis)));
-  const rows = G.leaderboard(G.rankFormat(fmtOf(c), K), courseOf(c), c.rounds_count || 1, ps.map(p => ({ ...p, playing_handicap: effHcp(p) })), ev.cards);
+  let rows = boardRows(c, ev, day, K);
+  if(prizeOn(c)) rows = G.applyPrizes(rows, prizeMap(c, ev), K ? K.id : "all");
   return all ? rows : rows.filter(r => r.sc.played > 0);
 }
 const qualifiers = cid => { const c = cityById(cid); return leaderboard(cid).filter(r => r.sc.complete).slice(0, fmtOf(c).qualifiers); };
@@ -892,7 +908,7 @@ $("#tnForm").addEventListener("submit", async e => {
     const base = { name: $("#tnName").value.trim(), venue: cleanVenue($("#tnVenue").value), start_date: $("#tnStart").value, end_date: plusDays($("#tnStart").value, days - 1), days, status: $("#tnStatus").value };
     if(id){ const r = await saveTournamentDetails(id, base); d.close(); toast(r.groupsRemoved ? "Tournament saved · redo the tee groups on the Schedule page" : r.course ? `Tournament saved · course card filled from ${r.course}` : "Tournament saved"); route(); return; }
     const { data:c, error } = await supabaseClient.from("cities").insert({ ...base, status: "upcoming", holes_count: 18, rounds_count: 1, handicap_method: "registered",
-      phase: "game", scoring_open: false, sort_order: S.cities.length + 1, created_by: S.email, format: { chosen: [], hcp_from_game: true } }).select().single();
+      phase: "game", scoring_open: false, sort_order: S.cities.length + 1, created_by: S.email, format: { chosen: [], hcp_from_game: true, prize_rules: true } }).select().single();
     if(error) throw error;
     S.cities.push(c); S.holesBy.set(c.id, []); S.ev.set(c.id, { cards: new Map(), at: new Date() });
     const sc = savedCourse(c.venue); let filled = false;
@@ -1068,7 +1084,7 @@ function renderScores(){
   // players with nothing entered yet (for the day/category shown), so the admin can enter their scores
   const fIdle = fmtOf(c), Kidle = S.sCat && S.sCat !== "all" ? (c.format?.categories || []).find(k => k.id === S.sCat) : null;
   const cardOwner = p => { if(!G.ONE_BALL.has(fIdle.team_format) || !p.team) return p.id; const m = playersIn(c.id).filter(x => x.team === p.team).sort((a,b) => a.id - b.id); return m.length ? m[0].id : p.id; };
-  const idle = playersIn(c.id).filter(p => (!S.sDay || S.sDay === "all" || (p.play_day || 1) === +S.sDay) && (!Kidle || G.inCategory(Kidle, { ...p, playing_handicap: effHcp(p) }, c.format?.cat_basis))
+  const idle = playersIn(c.id).filter(p => (!S.sDay || S.sDay === "all" || (p.play_day || 1) === +S.sDay) && G.playsIn(c.format, Kidle, { ...p, playing_handicap: effHcp(p) }, c.format?.cat_basis)
     && !(ev?.cards.get(cardOwner(p))?.size)).sort((a,b) => a.full_name.localeCompare(b.full_name));
   const idleHTML = !idle.length || !courseOf(c).length ? "" : `<div class="idlebox"><h3>Not started · ${idle.length} player${idle.length===1?"":"s"}</h3>
       <p class="hint">No scores entered yet. If a player can't enter their own card, enter it for them here.</p>
@@ -1077,6 +1093,8 @@ function renderScores(){
         <td class="ccell"><button type="button" class="btn btn-primary idle-enter" data-enter="${p.id}">Enter scores</button><button type="button" class="btn btn-ghost cc-btn" data-cc="${p.id}" title="Photograph or upload this player's paper card">Check card</button></td></tr>`).join("")}
       </tbody></table></div></div>`;
   const hi = f.scoring !== "stroke";
+  const Kc = S.sCat !== "all" ? CATS.find(k => k.id === S.sCat) : null, fR = boardFmt(c, Kc), PR = prizeOn(c), done = c.status === "completed";
+  const netCell = r => fR.basis === f.basis ? (r.sc.net ?? "–") : (r.sc.complete ? r.sc.gross - (r.sc.hcp || 0) : "–");
   const v = $("#v-scores");
   v.innerHTML = `
     <div class="h-row"><h2>Leaderboard</h2><span class="sub">Live from players' cards · click a player for the hole-by-hole card</span></div><div class="hr"></div>
@@ -1101,12 +1119,12 @@ function renderScores(){
     ${rows.length ? `<div class="tablewrap"><table><thead><tr>
         <th>Pos</th><th>Player</th><th>Home club</th><th class="r">Thru</th>${R>1?Array.from({length:R},(_,i)=>`<th class="r">R${i+1}</th>`).join(""):""}<th class="r">Gross</th>
         <th class="r">${f.handicap==="system36"?"Super 36 HCP":f.handicap==="peoria"?"Peoria HCP":"HCP"}</th>${f.scoring==="stroke"&&f.basis==="net"&&f.handicap!=="none"?'<th class="r">Net</th>':""}
-        <th class="r">${esc(G.metricLabel(f))}</th>${f.qualifiers?"<th>Cut</th>":""}<th>Paper card</th></tr></thead><tbody>
-      ${rows.map((r,i) => { const q = r.sc.complete && i < f.qualifiers; return `<tr class="clickable ${q?"qual":""} ${i===f.qualifiers-1?"cut":""}" data-pid="${r.id}" title="View hole-by-hole scorecard"><td class="pos num">${r.tie?"T":""}${r.pos}</td><td><b>${esc(r.full_name)}</b>${nDays(c) > 1 && r.play_day ? ` <span class="daytag">Day ${r.play_day}</span>` : ""}</td><td>${esc(r.home_club)}</td>
+        <th class="r">${esc(G.metricLabel(fR))}</th>${f.qualifiers?"<th>Cut</th>":""}<th>Paper card</th></tr></thead><tbody>
+      ${rows.map((r,i) => { const q = r.sc.complete && i < f.qualifiers; return `<tr class="clickable ${q?"qual":""} ${i===f.qualifiers-1?"cut":""}" data-pid="${r.id}" title="View hole-by-hole scorecard"><td class="pos num">${r.wonElsewhere ? "–" : `${r.tie?"T":""}${r.pos ?? "–"}`}</td><td><b>${esc(r.full_name)}</b>${r.wonElsewhere ? ` <span class="pill prz won" title="Takes the ${esc(r.wonElsewhere)} prize, so the next player leads this category">${r.wonElsewhere === "Overall" ? "Gross" : esc(r.wonElsewhere)} ${done ? "winner" : "leader"}</span>` : r.alsoLeads ? ` <span class="pill prz won">${esc(r.alsoLeads)} ${done ? "winner" : "leader"}</span>` : r.leader && PR ? ` <span class="pill prz">${Kc ? "" : "Gross "}${done ? (Kc ? "Winner" : "winner") : (Kc ? "Leader" : "leader")}</span>` : ""}${nDays(c) > 1 && r.play_day ? ` <span class="daytag">Day ${r.play_day}</span>` : ""}</td><td>${esc(r.home_club)}</td>
         <td class="r num">${r.sc.complete?"F":`${r.sc.played}/${r.sc.total}`}</td>${R>1?r.sc.rounds.map(x=>`<td class="r num">${x.played?x.gross:"–"}</td>`).join(""):""}<td class="r num">${r.sc.gross||"–"}</td>
-        <td class="r num">${f.handicap==="none"?"0":(r.sc.hcpKnown?r.sc.hcp:`<span class="muted">~${r.sc.hcp}</span>`)}</td>${f.scoring==="stroke"&&f.basis==="net"&&f.handicap!=="none"?`<td class="r num">${r.sc.net ?? "–"}</td>`:""}
-        <td class="r num net">${G.fmtMetric(f, r.sc)}</td>${f.qualifiers?`<td>${q?'<span class="pill q">Made cut</span>':""}</td>`:""}${typeof r.id === "string" ? `<td class="muted">${esc(r.home_club)}</td>` : `<td class="ccell">${ccPill(r.id)}<button type="button" class="btn btn-ghost cc-btn" data-cc="${r.id}" title="Photograph or upload this player's paper card and compare it with the entered scores">Check card</button></td>`}</tr>`; }).join("")}
-      </tbody></table></div><div class="count">${f.qualifiers?`Top ${f.qualifiers} finished cards (shaded) make the cut. `:""}~ = handicap still being worked out from an unfinished card.</div>`
+        <td class="r num">${f.handicap==="none"?"0":(r.sc.hcpKnown?r.sc.hcp:`<span class="muted">~${r.sc.hcp}</span>`)}</td>${f.scoring==="stroke"&&f.basis==="net"&&f.handicap!=="none"?`<td class="r num">${netCell(r)}</td>`:""}
+        <td class="r num net">${G.fmtMetric(fR, r.sc)}</td>${f.qualifiers?`<td>${q?'<span class="pill q">Made cut</span>':""}</td>`:""}${typeof r.id === "string" ? `<td class="muted">${esc(r.home_club)}</td>` : `<td class="ccell">${ccPill(r.id)}<button type="button" class="btn btn-ghost cc-btn" data-cc="${r.id}" title="Photograph or upload this player's paper card and compare it with the entered scores">Check card</button></td>`}</tr>`; }).join("")}
+      </tbody></table></div><div class="count">${f.qualifiers?`Top ${f.qualifiers} finished cards (shaded) make the cut. `:""}~ = handicap still being worked out from an unfinished card.${PR ? ` <b>Prize rules:</b> Overall is ranked on best gross; each player can win only one prize (Overall first, then the categories in order); women and age-category players play only the Overall and their own category.` : ""}</div>`
     : `<div class="empty"><h3>No scores yet for ${esc(c.name)}</h3><p>${regOf(c)==="open" ? `${playersIn(c.id).length} players registered.` : "Registration opens closer to the event."} Scores appear here live as players enter their cards${c.scoring_open?"":" once scoring is opened in Tournament setup"}.${idle.length && courseOf(c).length ? " You can also enter a player's scores yourself below." : ""}</p></div>`}
     ${idleHTML}`;
   wirePicker($("#sPk"), async id => { if(id == null){ toast("No tournaments match those filters"); renderScores(); return; } S.sCity = id; if(!S.ev.get(S.sCity) && playersIn(S.sCity).length) await loadEvent(S.sCity); renderScores(); }, false);
@@ -1818,6 +1836,7 @@ function renderSetup(){
     <div class="hpwide"><div class="panel" id="catPanel"><h3>Prize categories</h3><p class="hint">Who competes against whom for prizes, across the whole tournament (all days). The <b>Overall</b> leaderboard is always there; add as many extra categories as you like. Players and admins see a tab for each.</p>
       <div class="catpre"><span>Quick add:</span><button type="button" class="btn btn-ghost" data-pre="gn">Best Gross + Best Net</button><button type="button" class="btn btn-ghost" data-pre="mw">Men + Women</button><button type="button" class="btn btn-ghost" data-pre="bands">Handicap bands 0–8 / 9–14 / 15–19 / 20–24</button><button type="button" class="btn btn-ghost" data-pre="mwbands">Men & Women × handicap bands</button><button type="button" class="btn btn-ghost" data-pre="sen">Seniors 65+</button><button type="button" class="btn btn-ghost" data-pre="age">Age groups (under 40 / 40–54 / 55–64 / 65+)</button></div>
       <div id="catList"></div>
+      <label class="catprize"><input type="checkbox" id="catPrize"> <span><b>Prize rules:</b> Overall is ranked on best gross and decided first; each player can win only one prize (if the Overall winner also tops a category, the next player leads it); <b>Women</b> and <b>age</b> categories (e.g. 65+) play only the Overall and their own category, not the handicap categories.</span></label>
       <div class="actions"><label class="catbasis">Handicap used for bands <select id="catBasis"><option value="playing">Playing handicap (used in the game)</option><option value="index">Handicap index</option></select></label><span class="msg" id="catMsg"></span><button type="button" class="btn btn-ghost" id="catAdd">+ Add category</button><button type="button" class="btn btn-primary" id="catSave">Save categories</button></div></div></div>
     <div class="hpwide">        <div class="panel"><h3>Player handicaps &amp; tees</h3><p class="hint">${players.length} registered. For each player choose <b>Set number</b> (enter the approved handicap) or ${CALC ? `<b>Calculated</b> (their handicap is worked out from their own scorecard during the game, using the method above; no separate round)` : `<b>Super 36</b> (they play a handicap round and the result appears here)`}. Players see their handicap but can't change it.</p>
           ${players.length ? `<div class="bulk"><span>All players:</span><button type="button" class="btn btn-ghost" data-all="set">Set number</button><button type="button" class="btn btn-ghost" data-all="super36">${RL}</button><span style="margin-left:14px">Tee for all:</span><select id="teeAll" class="teeall" data-cid="${c.id}"><option value="">Choose…</option>${teesOf(c).map(t => `<option value="${t.key}">${esc(t.name)}</option>`).join("")}<option value="__def">Reset to men/women default</option></select></div>
@@ -2083,8 +2102,10 @@ function renderSetup(){
   // ---- prize categories
   const CATS = JSON.parse(JSON.stringify(c.format?.categories || [])), uid = () => Math.random().toString(36).slice(2, 8);
   $("#catBasis").value = c.format?.cat_basis || "playing";
+  $("#catPrize").checked = !!c.format?.prize_rules;
   function drawCats(){
     const L = $("#catList"), ps = playersIn(c.id).map(p => ({ ...p, playing_handicap: effHcp(p) })), basis = $("#catBasis").value;
+    const D = { categories: CATS, prize_rules: $("#catPrize").checked };
     // why players are left out of a category: unknown age / handicap (or a calculated handicap whose card isn't finished)
     const set = v => v != null && v !== "";
     function catWhy(k){
@@ -2097,12 +2118,12 @@ function renderSetup(){
       return out.length ? `<small class="catwhy" title="These players can't be placed in this category until it's filled in">${out.join(" · ")}</small>` : "";
     }
     L.innerHTML = `<div class="catrow head"><span>Category name</span><span>Ranked by</span><span>Who</span><span>Handicap from</span><span>to</span><span>Age from</span><span>to</span><span>Players</span><span></span></div>
-      <div class="catrow fixed"><b>Overall</b><span>Tournament format</span><span>Everyone</span><span>–</span><span>–</span><span>–</span><span>–</span><span>${ps.length}</span><span></span></div>`
+      <div class="catrow fixed"><b>Overall</b><span>${D.prize_rules ? "Best gross" : "Tournament format"}</span><span>Everyone</span><span>–</span><span>–</span><span>–</span><span>–</span><span>${ps.length}</span><span></span></div>`
       + CATS.map((k, i) => `<div class="catrow" data-i="${i}"><input data-f="name" value="${esc(k.name)}" placeholder="e.g. Men 0–12" maxlength="40">
         <select data-f="rank"><option value="" ${!k.rank?"selected":""}>Tournament format</option><option value="gross" ${k.rank==="gross"?"selected":""}>Best gross</option><option value="net" ${k.rank==="net"?"selected":""}>Best net</option></select>
         <select data-f="gender"><option value="any" ${k.gender==="any"?"selected":""}>Everyone</option><option value="M" ${k.gender==="M"?"selected":""}>Men</option><option value="F" ${k.gender==="F"?"selected":""}>Women</option></select>
         <input data-f="hmin" type="number" min="-10" max="54" value="${k.hmin ?? ""}" placeholder="any"><input data-f="hmax" type="number" min="-10" max="54" value="${k.hmax ?? ""}" placeholder="any"><input data-f="amin" type="number" min="5" max="110" value="${k.amin ?? ""}" placeholder="any"><input data-f="amax" type="number" min="5" max="110" value="${k.amax ?? ""}" placeholder="any">
-        <span class="catn">${ps.filter(p => G.inCategory(k, p, basis)).length}${catWhy(k)}</span><button type="button" class="rm" aria-label="Remove ${esc(k.name)}">×</button></div>`).join("")
+        <span class="catn">${ps.filter(p => G.playsIn(D, k, p, basis)).length}${catWhy(k)}${D.prize_rules && G.ownGroup(k) ? '<small class="catwhy" style="color:#11643a">own group: not in handicap categories</small>' : ""}</span><button type="button" class="rm" aria-label="Remove ${esc(k.name)}">×</button></div>`).join("")
       + (CATS.length ? "" : `<p class="muted" style="margin:8px 4px">No extra categories yet. Only the overall leaderboard will show.</p>`);
     L.querySelectorAll(".catrow[data-i]").forEach(row => { const k = CATS[+row.dataset.i];
       row.querySelectorAll("[data-f]").forEach(inp => inp.addEventListener("change", () => { const f = inp.dataset.f; k[f] = f === "name" || f === "gender" || f === "rank" ? inp.value : (inp.value === "" ? null : +inp.value); drawCats(); }));
@@ -2120,14 +2141,15 @@ function renderSetup(){
     drawCats(); }));
   $("#catAdd").addEventListener("click", () => { CATS.push({ id: uid(), name: `Category ${CATS.length + 1}`, gender: "any", hmin: null, hmax: null }); drawCats(); $("#catList .catrow:last-of-type input").focus(); });
   $("#catBasis").addEventListener("change", drawCats);
+  $("#catPrize").addEventListener("change", drawCats);
   $("#catSave").addEventListener("click", async () => {
     const m = $("#catMsg"); m.className = "msg";
     if(CATS.some(k => !k.name.trim())){ m.className = "msg err"; m.textContent = "Every category needs a name."; return; }
     if(CATS.some(k => (k.hmin != null && k.hmax != null && k.hmin > k.hmax) || (k.amin != null && k.amax != null && k.amin > k.amax))){ m.className = "msg err"; m.textContent = "Handicap 'from' must be lower than 'to'."; return; }
-    const fmt = { ...(c.format || {}), categories: CATS.map(k => ({ ...k, name: k.name.trim() })), cat_basis: $("#catBasis").value };
+    const fmt = { ...(c.format || {}), categories: CATS.map(k => ({ ...k, name: k.name.trim() })), cat_basis: $("#catBasis").value, prize_rules: $("#catPrize").checked };
     const { error } = await supabaseClient.from("cities").update({ format: fmt }).eq("id", c.id);
     if(error){ m.className = "msg err"; m.textContent = error.message; return; }
-    c.format = fmt; Object.assign(F, { categories: fmt.categories, cat_basis: fmt.cat_basis }); m.textContent = "Saved ✓"; toast(`${c.name}: ${CATS.length} prize categor${CATS.length===1?"y":"ies"} saved`);
+    c.format = fmt; Object.assign(F, { categories: fmt.categories, cat_basis: fmt.cat_basis, prize_rules: fmt.prize_rules }); m.textContent = "Saved ✓"; toast(`${c.name}: ${CATS.length} prize categor${CATS.length===1?"y":"ies"} saved`);
     const noG = CATS.some(k => k.gender !== "any") && playersIn(c.id).some(p => !p.gender); if(noG) toast("Some players have no gender set: set it on the Players page");
     const noA = CATS.some(k => k.amin != null || k.amax != null) && playersIn(c.id).some(p => p.age == null); if(noA) setTimeout(() => toast("Some players have no age set: add it on the Players page"), 2700);
   });
