@@ -239,6 +239,7 @@ table.card9 .tot small{display:block;font-weight:500;font-size:10.5px;color:var(
 .ccentered{border:1px solid var(--line);border-radius:10px;padding:10px 12px;margin:0 0 12px;background:#fafafa}.cce-head{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-bottom:6px}.cce-head .btn{margin-left:auto}
 .ccentered .card9{font-size:12px}
 .idlebox{margin-top:22px}.idlebox h3{font-size:17px;margin:0 0 2px}.idletbl td.ccell{display:flex;gap:8px;justify-content:flex-end;flex-wrap:wrap}
+.catn{display:grid;gap:1px;line-height:1.2}.catwhy{font-size:10.5px;color:#8a5300;white-space:normal}
 .cpick{display:flex;gap:10px;align-items:flex-end;flex-wrap:wrap;margin:0 0 12px;padding:10px 12px;border:1px solid var(--line);border-radius:10px;background:#fafafa}.cpick label{display:grid;gap:4px;font-size:12px;flex:1 1 220px}.cpick select{font:inherit;border:1px solid var(--line);border-radius:8px;padding:8px 10px;background:#fff;color:var(--ink)}
 .tdgrid{grid-template-columns:1fr 1fr}.tdgrid .wide{grid-column:1/-1}
 .tdgrid label{display:grid;gap:4px}.tdgrid input{font:inherit;border:1px solid var(--line);border-radius:8px;padding:8px 10px;color:var(--ink);background:#fff;min-width:0;width:100%;box-sizing:border-box}
@@ -516,7 +517,7 @@ dialog.ckdlg.ccdlg{width:min(1180px,97vw)}
 thead th,.regtbl th{z-index:6}tbody .slider,tbody .seg-ind{z-index:0}
 .dayseg{margin:0 0 12px}.daytag{font-size:11px;font-weight:700;color:#3a3a3c;background:#f2f2f4;border-radius:999px;padding:2px 8px;margin-left:4px}.dayin{font:inherit;font-size:13px;border:1px solid rgba(28,28,30,.2);border-radius:8px;padding:4px 6px;background:#fff}
 #catPanel{margin-bottom:16px}.catpre{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:4px 0 12px;font-size:12.5px;color:#6e6e73}.catpre .btn{padding:6px 12px;font-size:12.5px}
-.catrow{display:grid;grid-template-columns:1.6fr 1.15fr 1fr .65fr .65fr .65fr .65fr .5fr 34px;gap:8px;align-items:center;padding:6px 4px;border-bottom:1px solid rgba(28,28,30,.08)}
+.catrow{display:grid;grid-template-columns:1.5fr 1.1fr 1fr .6fr .6fr .6fr .6fr 1fr 34px;gap:8px;align-items:center;padding:6px 4px;border-bottom:1px solid rgba(28,28,30,.08)}
 .catrow.head{font-size:10.5px;font-weight:800;letter-spacing:.12em;text-transform:uppercase;color:var(--gold)}.catrow.fixed{color:#6e6e73}
 .catrow input,.catrow select,.catbasis select{font:inherit;font-size:13.5px;border:1px solid rgba(28,28,30,.2);border-radius:10px;padding:7px 9px;background:#fff;min-width:0}
 .catrow .rm{border:0;background:#fde8e6;color:#b3261e;border-radius:50%;width:30px;height:30px;cursor:pointer;font-size:16px}
@@ -2084,13 +2085,24 @@ function renderSetup(){
   $("#catBasis").value = c.format?.cat_basis || "playing";
   function drawCats(){
     const L = $("#catList"), ps = playersIn(c.id).map(p => ({ ...p, playing_handicap: effHcp(p) })), basis = $("#catBasis").value;
+    // why players are left out of a category: unknown age / handicap (or a calculated handicap whose card isn't finished)
+    const set = v => v != null && v !== "";
+    function catWhy(k){
+      const g = ps.filter(p => !k.gender || k.gender === "any" || p.gender === k.gender), out = [];
+      const ageR = set(k.amin) || set(k.amax), hcpR = set(k.hmin) || set(k.hmax);
+      if(ageR){ const n = g.filter(p => !set(p.age)).length; if(n) out.push(`${n} no age`); }
+      if(hcpR){ const noH = g.filter(p => (!ageR || set(p.age)) && !set(basis === "index" ? p.handicap_index : p.playing_handicap));
+        const wait = basis === "index" ? 0 : noH.filter(p => G.calcFromGame(fmtOf(c), p)).length, n = noH.length - wait;
+        if(n) out.push(`${n} no ${basis === "index" ? "index" : "handicap"}`); if(wait) out.push(`${wait} card not finished`); }
+      return out.length ? `<small class="catwhy" title="These players can't be placed in this category until it's filled in">${out.join(" · ")}</small>` : "";
+    }
     L.innerHTML = `<div class="catrow head"><span>Category name</span><span>Ranked by</span><span>Who</span><span>Handicap from</span><span>to</span><span>Age from</span><span>to</span><span>Players</span><span></span></div>
       <div class="catrow fixed"><b>Overall</b><span>Tournament format</span><span>Everyone</span><span>–</span><span>–</span><span>–</span><span>–</span><span>${ps.length}</span><span></span></div>`
       + CATS.map((k, i) => `<div class="catrow" data-i="${i}"><input data-f="name" value="${esc(k.name)}" placeholder="e.g. Men 0–12" maxlength="40">
         <select data-f="rank"><option value="" ${!k.rank?"selected":""}>Tournament format</option><option value="gross" ${k.rank==="gross"?"selected":""}>Best gross</option><option value="net" ${k.rank==="net"?"selected":""}>Best net</option></select>
         <select data-f="gender"><option value="any" ${k.gender==="any"?"selected":""}>Everyone</option><option value="M" ${k.gender==="M"?"selected":""}>Men</option><option value="F" ${k.gender==="F"?"selected":""}>Women</option></select>
         <input data-f="hmin" type="number" min="-10" max="54" value="${k.hmin ?? ""}" placeholder="any"><input data-f="hmax" type="number" min="-10" max="54" value="${k.hmax ?? ""}" placeholder="any"><input data-f="amin" type="number" min="5" max="110" value="${k.amin ?? ""}" placeholder="any"><input data-f="amax" type="number" min="5" max="110" value="${k.amax ?? ""}" placeholder="any">
-        <span>${ps.filter(p => G.inCategory(k, p, basis)).length}</span><button type="button" class="rm" aria-label="Remove ${esc(k.name)}">×</button></div>`).join("")
+        <span class="catn">${ps.filter(p => G.inCategory(k, p, basis)).length}${catWhy(k)}</span><button type="button" class="rm" aria-label="Remove ${esc(k.name)}">×</button></div>`).join("")
       + (CATS.length ? "" : `<p class="muted" style="margin:8px 4px">No extra categories yet. Only the overall leaderboard will show.</p>`);
     L.querySelectorAll(".catrow[data-i]").forEach(row => { const k = CATS[+row.dataset.i];
       row.querySelectorAll("[data-f]").forEach(inp => inp.addEventListener("change", () => { const f = inp.dataset.f; k[f] = f === "name" || f === "gender" || f === "rank" ? inp.value : (inp.value === "" ? null : +inp.value); drawCats(); }));

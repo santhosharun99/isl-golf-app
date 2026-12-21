@@ -214,6 +214,9 @@ main{padding:18px 18px calc(110px + env(safe-area-inset-bottom))!important}
 .mehero b{display:block;font-family:var(--serif);font-size:30px;font-weight:500;line-height:1.1;margin-top:4px}
 .mehero small{font-size:12px;opacity:.75}
 .mh-stat{border-left:1px solid rgba(255,255,255,.18);padding-left:12px}
+.mh-trio{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}.mh-trio>div{min-width:0}
+.mehero:has(.mh-trio){grid-template-columns:minmax(0,.75fr) minmax(0,1.6fr)}
+.mh-trio span{font-size:10px;letter-spacing:.1em}.mh-trio b{font-size:clamp(19px,6.4vw,26px);white-space:nowrap}.mh-trio .net b{font-weight:600}
 .lb{border-radius:18px!important;box-shadow:0 10px 30px -18px rgba(28,28,30,.45)!important;background:rgba(255,255,255,.9)!important}
 .lb th{background:transparent!important;color:#6e6e73!important;font-size:10.5px!important;letter-spacing:.12em;text-transform:uppercase;padding:12px 12px 8px!important;border-bottom:1px solid rgba(28,28,30,.08)}
 .lb td{padding:13px 12px!important;border-bottom:1px solid rgba(28,28,30,.06)!important;font-size:15px!important}
@@ -520,7 +523,7 @@ function renderLeaderboard(){
   const net = F.scoring === "stroke" && F.basis === "net" && F.handicap !== "none";
   $("#v-leaderboard").innerHTML = `
     <div class="lbh"><div><h2>Leaderboard</h2><small>${esc(G.LABELS.scoring[F.scoring])} · ${holes.length} holes${city.rounds_count>1?` × ${city.rounds_count}`:""} · ${started.length}/${rows.length} on course</small></div><button class="refresh" id="rf" aria-label="Refresh" title="Updated ${hhmm}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 11a8 8 0 1 0-2.3 5.7M20 4v7h-7" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/></svg></button></div>
-    ${(() => { const me = rows.find(r => r.is_me); if(!me) return ""; return `<div class="mehero"><div class="mh-pos"><span>Your position${K ? ` · ${esc(K.name)}` : ""}</span><b>${me.pos ? (me.tie?"T":"") + me.pos : "–"}</b><small>of ${rows.length}</small></div><div class="mh-stat">${strokeLb ? `<span>Gross · HCP · Net</span><b>${me.sc.played ? me.sc.gross : "–"} · ${hcpOf(me)} · ${netOf(me)}</b>` : `<span>${esc(G.metricLabel(F))}</span><b>${G.fmtMetric(F, me.sc)}</b>`}</div></div>`; })()}
+    ${(() => { const me = rows.find(r => r.is_me); if(!me) return ""; return `<div class="mehero"><div class="mh-pos"><span>Your position${K ? ` · ${esc(K.name)}` : ""}</span><b>${me.pos ? (me.tie?"T":"") + me.pos : "–"}</b><small>of ${rows.length}</small></div><div class="mh-stat">${strokeLb ? `<div class="mh-trio"><div><span>Gross</span><b>${me.sc.played ? me.sc.gross : "–"}</b></div><div><span>HCP</span><b>${hcpOf(me)}</b></div><div class="net"><span>Net</span><b>${netOf(me)}</b></div></div>` : `<span>${esc(G.metricLabel(F))}</span><b>${G.fmtMetric(F, me.sc)}</b>`}</div></div>`; })()}
     ${catTabs}${dayTabs}
     ${field.restricted ? `<div class="banner closed">The organisers have hidden the full leaderboard ${F.lb_visibility==="final"?"until the event is completed":"for this event"}. You can still see your own position below.</div>` : ""}
     <table class="lb"><thead><tr><th style="text-align:left">#</th><th>Player</th>${strokeLb ? `<th>Gross</th><th>HCP</th><th>Net</th>` : `<th class="hide">HCP</th><th class="hide">Gross</th><th>${esc(G.metricLabel(F))}</th>`}</tr></thead><tbody>
