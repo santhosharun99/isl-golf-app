@@ -231,6 +231,11 @@ table.card9 .tot small{display:block;font-weight:500;font-size:10.5px;color:var(
 .panel .hint{font-size:12px;color:var(--muted);margin:0 0 14px}
 .fgrid{display:grid;gap:12px}
 .fgrid label{font-size:12px}
+.card9 input.ein{width:34px;max-width:100%;box-sizing:border-box;text-align:center;font:inherit;font-weight:600;border:1px solid var(--line);border-radius:6px;padding:4px 2px;background:#fff;color:var(--ink);-moz-appearance:textfield}.card9 input.ein::-webkit-inner-spin-button,.card9 input.ein::-webkit-outer-spin-button{-webkit-appearance:none;margin:0}
+.card9 input.ein:focus{outline:none;border-color:var(--forest);box-shadow:0 0 0 2px rgba(0,0,0,.12)}.card9 input.ein.bad{border-color:#b3261e;background:#fdecea}
+.cm-actions{display:flex;gap:10px;align-items:center;justify-content:flex-end;flex-wrap:wrap;margin:14px 0 4px}.cm-actions .msg{margin-right:auto}
+.editbar{display:grid;gap:4px;padding:10px 12px;border:1px solid var(--line);border-radius:10px;background:#fafafa;margin:12px 0 4px;font-size:13px}.editbar .vwarn{color:#8a5300}
+.emptycard{padding:10px 12px;border:1px dashed var(--line);border-radius:10px;margin:12px 0 4px;color:var(--muted);font-size:13px}
 .cpick{display:flex;gap:10px;align-items:flex-end;flex-wrap:wrap;margin:0 0 12px;padding:10px 12px;border:1px solid var(--line);border-radius:10px;background:#fafafa}.cpick label{display:grid;gap:4px;font-size:12px;flex:1 1 220px}.cpick select{font:inherit;border:1px solid var(--line);border-radius:8px;padding:8px 10px;background:#fff;color:var(--ink)}
 .tdgrid{grid-template-columns:1fr 1fr}.tdgrid .wide{grid-column:1/-1}
 .tdgrid label{display:grid;gap:4px}.tdgrid input{font:inherit;border:1px solid var(--line);border-radius:8px;padding:8px 10px;color:var(--ink);background:#fff;min-width:0;width:100%;box-sizing:border-box}
@@ -673,11 +678,15 @@ async function loadEvent(cid){
   if(error) throw error;
   const cards = new Map();
   (data.scores || []).forEach(([pid, r, h, st]) => { if(!cards.has(pid)) cards.set(pid, new Map()); cards.get(pid).set(`${r}-${h}`, st); });
-  S.ev.set(cid, { cards, at: new Date() });
+  S.ev.set(cid, { cards, at: new Date(), verified: data.verified || [] });
 }
 const fmtOf = c => G.normaliseFormat(c.format, c);
 const courseOf = c => (S.holesBy.get(c.id) || []).filter(h => h.hole <= (c.holes_count || 18)).sort((a,b) => a.hole - b.hole);
-const effHcp = p => p.hcp_mode === "super36" ? p.s36_handicap : p.playing_handicap;
+// a player's handicap: the set number, or for "calculated" players their game card's handicap (null until the round is complete).
+// Older tournaments (no hcp_from_game) used a separate handicap-round result (s36_handicap).
+const effHcp = p => { const c = cityById(p.city_id), f = c && fmtOf(c);
+  if(f && G.calcFromGame(f, p)) return G.gameHandicap(f, courseOf(c), S.ev?.get(c.id)?.cards.get(p.id)).hcp;
+  return p.hcp_mode === "super36" ? p.s36_handicap : p.playing_handicap; };
 const hasCard = p => !!S.ev?.get(p.city_id)?.cards.get(p.id)?.size;
 const legs = () => S.cities.filter(c => !c.is_final);
 const finale = () => S.cities.find(c => c.is_final);
@@ -879,7 +888,7 @@ $("#tnForm").addEventListener("submit", async e => {
     const base = { name: $("#tnName").value.trim(), venue: cleanVenue($("#tnVenue").value), start_date: $("#tnStart").value, end_date: plusDays($("#tnStart").value, days - 1), days, status: $("#tnStatus").value };
     if(id){ const r = await saveTournamentDetails(id, base); d.close(); toast(r.groupsRemoved ? "Tournament saved · redo the tee groups on the Schedule page" : r.course ? `Tournament saved · course card filled from ${r.course}` : "Tournament saved"); route(); return; }
     const { data:c, error } = await supabaseClient.from("cities").insert({ ...base, status: "upcoming", holes_count: 18, rounds_count: 1, handicap_method: "registered",
-      phase: "game", scoring_open: false, sort_order: S.cities.length + 1, created_by: S.email, format: { chosen: [] } }).select().single();
+      phase: "game", scoring_open: false, sort_order: S.cities.length + 1, created_by: S.email, format: { chosen: [], hcp_from_game: true } }).select().single();
     if(error) throw error;
     S.cities.push(c); S.holesBy.set(c.id, []); S.ev.set(c.id, { cards: new Map(), at: new Date() });
     const sc = savedCourse(c.venue); let filled = false;
@@ -1027,7 +1036,7 @@ function fillParticipants(){
   const reg = rows.some(p => p.category || p.tshirt_size || p.payment_status);
   $("#pHead").innerHTML = `<th>#</th><th>Player</th><th>User ID</th>${all?"<th>Tournament</th>":""}<th>M/F</th><th>Age</th><th>Day</th>${teeAdmin(S.pCity) ? "<th>Tee</th>" : ""}<th>Team</th><th>Home club</th><th class="r">HCP index</th><th>Mobile</th><th>Email</th>${reg?"<th>Category</th><th>T-shirt</th><th>Payment</th><th>Accom.</th><th>Transfer</th>":""}${!all && S.ev?.get(S.pCity)?.cards.size ? `<th class="r">${G.metricLabel(fmtOf(cityById(S.pCity)))}</th>` : ""}`;
   const showNet = !all && !!S.ev?.get(S.pCity)?.cards.size;
-  $("#pBody").innerHTML = rows.map((p,i) => `<tr${hasCard(p) ? ` class="clickable" data-pid="${p.id}" title="View scorecard"` : ""}><td class="muted num">${i+1}</td><td><b>${esc(p.full_name)}</b></td><td class="num">${p.login_id ? esc(p.login_id) : `<span class="muted" title="Older player: signs in with email ${esc(p.email || "")}">email</span>`}</td>${all?`<td>${esc(cityById(p.city_id).name)}</td>`:""}<td><select class="genin" data-gp="${p.id}" aria-label="Gender of ${esc(p.full_name)}"><option value="" ${!p.gender?"selected":""}>–</option><option value="M" ${p.gender==="M"?"selected":""}>M</option><option value="F" ${p.gender==="F"?"selected":""}>F</option></select></td><td><input class="agein" data-ap="${p.id}" type="number" min="5" max="110" value="${p.age ?? ""}" placeholder="–" aria-label="Age of ${esc(p.full_name)}"></td><td>${nDays(cityById(p.city_id)) > 1 ? `<select class="dayin" data-dp="${p.id}" aria-label="Day for ${esc(p.full_name)}">${dayOpts(cityById(p.city_id), p.play_day || 1)}</select>` : '<span class="muted">Day 1</span>'}</td>${teeAdmin(S.pCity) ? `<td><select class="teein" data-tp="${p.id}" aria-label="Tee for ${esc(p.full_name)}">${teeOpts(p)}</select></td>` : ""}<td><input class="teamin" data-tp="${p.id}" value="${esc(p.team||"")}" placeholder="–" maxlength="30" aria-label="Team for ${esc(p.full_name)}"></td><td>${esc(p.home_club)}</td><td class="r num">${p.handicap_index == null ? '<span class="muted">N/A</span>' : Number(p.handicap_index).toFixed(1)}</td><td class="num">${esc(p.mobile)}</td><td>${p.email ? `<a class="mail" href="mailto:${esc(p.email)}">${esc(p.email)}</a>` : '<span class="muted">–</span>'}</td>${reg?`<td>${esc(p.category||"")}</td><td>${esc(p.tshirt_size||"")}</td><td>${yn(p.payment_status)}</td><td>${yn(p.accommodation)}</td><td>${yn(p.airport_transfer)}</td>`:""}${showNet?`<td class="r num net">${metricOf(p)}</td>`:""}</tr>`).join("")
+  $("#pBody").innerHTML = rows.map((p,i) => `<tr class="clickable" data-pid="${p.id}" title="${hasCard(p) ? "View or edit scorecard" : "Enter scores"}"><td class="muted num">${i+1}</td><td><b>${esc(p.full_name)}</b></td><td class="num">${p.login_id ? esc(p.login_id) : `<span class="muted" title="Older player: signs in with email ${esc(p.email || "")}">email</span>`}</td>${all?`<td>${esc(cityById(p.city_id).name)}</td>`:""}<td><select class="genin" data-gp="${p.id}" aria-label="Gender of ${esc(p.full_name)}"><option value="" ${!p.gender?"selected":""}>–</option><option value="M" ${p.gender==="M"?"selected":""}>M</option><option value="F" ${p.gender==="F"?"selected":""}>F</option></select></td><td><input class="agein" data-ap="${p.id}" type="number" min="5" max="110" value="${p.age ?? ""}" placeholder="–" aria-label="Age of ${esc(p.full_name)}"></td><td>${nDays(cityById(p.city_id)) > 1 ? `<select class="dayin" data-dp="${p.id}" aria-label="Day for ${esc(p.full_name)}">${dayOpts(cityById(p.city_id), p.play_day || 1)}</select>` : '<span class="muted">Day 1</span>'}</td>${teeAdmin(S.pCity) ? `<td><select class="teein" data-tp="${p.id}" aria-label="Tee for ${esc(p.full_name)}">${teeOpts(p)}</select></td>` : ""}<td><input class="teamin" data-tp="${p.id}" value="${esc(p.team||"")}" placeholder="–" maxlength="30" aria-label="Team for ${esc(p.full_name)}"></td><td>${esc(p.home_club)}</td><td class="r num">${p.handicap_index == null ? '<span class="muted">N/A</span>' : Number(p.handicap_index).toFixed(1)}</td><td class="num">${esc(p.mobile)}</td><td>${p.email ? `<a class="mail" href="mailto:${esc(p.email)}">${esc(p.email)}</a>` : '<span class="muted">–</span>'}</td>${reg?`<td>${esc(p.category||"")}</td><td>${esc(p.tshirt_size||"")}</td><td>${yn(p.payment_status)}</td><td>${yn(p.accommodation)}</td><td>${yn(p.airport_transfer)}</td>`:""}${showNet?`<td class="r num net">${metricOf(p)}</td>`:""}</tr>`).join("")
     || `<tr><td colspan="9" class="muted" style="padding:28px;text-align:center">${
         S.pQuery.trim() ? `No players match “${esc(S.pQuery)}”.`
         : (!all && regOf(cityById(S.pCity))==="not_open") ? `Registration for ${esc(cityById(S.pCity).name)} (${range(cityById(S.pCity))}) opens closer to the event. Players will appear here as they register.`
@@ -1586,12 +1595,22 @@ function nineTable(label, holes, card){
     <tr class="score"><td>Score</td>${holes.map(h => `<td>${mark(card.get(h.hole), h.par)}</td>`).join("")}<td class="tot">${tot}<small>${toPar===0?"Even":toPar>0?"+"+toPar:toPar}</small></td></tr>
   </tbody></table></div>`;
 }
-async function openCard(pid){
+// Scorecard pop-up for one player (from the Players list or the Leaderboard). Admins can also enter or correct scores here.
+async function openCard(pid, edit = false){
   const p = S.players.find(x => x.id === pid); if(!p) return;
-  const c = cityById(p.city_id), f = fmtOf(c), holes = courseOf(c);
-  const lb = leaderboard(c.id), me = lb.find(r => r.id === pid); if(!me) return;
+  const c = cityById(p.city_id), f = fmtOf(c), holes = courseOf(c), R = c.rounds_count || 1;
+  if(!S.ev.get(c.id)){ try{ await loadEvent(c.id); }catch(e){ S.ev.set(c.id, { cards: new Map(), at: new Date(), verified: [] }); } }
+  const ev = S.ev.get(c.id);
+  // one-ball team formats keep one card per team, on the captain (lowest id)
+  const mates = G.ONE_BALL.has(f.team_format) && p.team ? playersIn(c.id).filter(x => x.team === p.team).sort((a,b) => a.id - b.id) : [];
+  const owner = mates.length ? mates[0].id : p.id, card = ev.cards.get(owner) || new Map();
+  const lb = leaderboard(c.id);
+  const me = lb.find(r => r.id === pid) || { pos: "–", tie: false, sc: G.scorePlayer(f, holes, R, card, { ...p, playing_handicap: effHcp(p) }) };
+  const ranked = lb.some(r => r.id === pid) && me.sc.played;
+  const calc = G.calcFromGame(f, p), ver = (ev.verified || []).filter(v => v[0] === owner);
   const box = $("#cardModal"); box.classList.remove("hidden"); document.body.style.overflow = "hidden";
   const pts = f.scoring === "stableford" || f.scoring === "modified" || f.scoring === "parbogey";
+  const showS36 = f.handicap === "system36" || (calc && (f.hcp_round || "s36") === "s36");   // Super 36 points row
   const rowsFor = rd => {
     const tbl = (label, hs) => {
       const sum = fn => hs.reduce((n,h) => n + (fn(h) || 0), 0);
@@ -1599,33 +1618,76 @@ async function openCard(pid){
       return `<div class="c9"><table class="card9"><thead><tr><th>Hole</th>${hs.map(h => `<th>${h.hole}</th>`).join("")}<th class="tot">${label}</th></tr></thead><tbody>
         <tr class="par"><td>Par</td>${hs.map(h => `<td>${h.par}</td>`).join("")}<td class="tot">${par}</td></tr>
         <tr class="si"><td>SI</td>${hs.map(h => `<td>${h.si}${h.rec>0?`<sup style="color:var(--teal)">${"•".repeat(Math.min(h.rec,3))}</sup>`:""}</td>`).join("")}<td class="tot"></td></tr>
-        <tr class="score"><td>Score</td>${hs.map(h => `<td>${h.strokes ? mark(h.strokes, h.par) : '<span class="muted">–</span>'}</td>`).join("")}<td class="tot">${tot||"–"}<small>${tot?(tp===0?"Even":tp>0?"+"+tp:tp):""}</small></td></tr>
-        ${pts ? `<tr class="si"><td>${f.scoring==="parbogey"?"+/−":"Pts"}</td>${hs.map(h => `<td>${h.strokes ? h.metric : ""}</td>`).join("")}<td class="tot">${sum(h => h.strokes ? h.metric : 0)}</td></tr>` : ""}
-        ${f.handicap==="system36" ? `<tr class="si"><td>S36</td>${hs.map(h => `<td>${h.strokes ? h.s36 : ""}</td>`).join("")}<td class="tot">${sum(h => h.strokes ? h.s36 : 0)}</td></tr>` : ""}
+        <tr class="score"><td>Score</td>${hs.map(h => edit
+          ? `<td><input class="ein" type="number" inputmode="numeric" min="1" max="15" data-r="${rd.round}" data-h="${h.hole}" value="${h.strokes ?? ""}" aria-label="Round ${rd.round} hole ${h.hole} strokes"></td>`
+          : `<td>${h.strokes ? mark(h.strokes, h.par) : '<span class="muted">–</span>'}</td>`).join("")}<td class="tot" ${edit ? `data-tot="${rd.round}-${hs[0].hole}"` : ""}>${tot||"–"}<small>${tot?(tp===0?"Even":tp>0?"+"+tp:tp):""}</small></td></tr>
+        ${!edit && pts ? `<tr class="si"><td>${f.scoring==="parbogey"?"+/−":"Pts"}</td>${hs.map(h => `<td>${h.strokes ? h.metric : ""}</td>`).join("")}<td class="tot">${sum(h => h.strokes ? h.metric : 0)}</td></tr>` : ""}
+        ${!edit && showS36 ? `<tr class="si"><td>S36</td>${hs.map(h => `<td>${h.strokes ? h.s36 : ""}</td>`).join("")}<td class="tot">${sum(h => h.strokes ? h.s36 : 0)}</td></tr>` : ""}
       </tbody></table></div>`;
     };
     const H = rd.holes; return H.length > 9 ? tbl("Out", H.slice(0,9)) + tbl("In", H.slice(9)) : tbl("Total", H);
   };
+  const hcpLabel = f.handicap === "none" ? "Scratch" : calc ? `Calculated from this card (${G.HR_LABEL[f.hcp_round || "s36"]})` : G.LABELS.handicap[f.handicap];
+  const hcpVal = f.handicap === "none" ? 0 : !me.sc.played && calc ? "–" : me.sc.hcp;
   box.querySelector(".cm-body").innerHTML = `
     <div class="cm-head">
       <div><div class="eyebrow">${esc(c.name)} · ${range(c)} · ${esc(c.venue||"")}</div>
         <h2>${esc(p.full_name)}</h2>
-        <div class="muted">${esc(p.home_club)} · Handicap index ${p.handicap_index == null ? "N/A" : Number(p.handicap_index).toFixed(1)}${p.playing_handicap!=null?` · playing ${p.playing_handicap}`:""}</div></div>
-      ${me.sc.complete && lb.filter(x=>x.sc.complete).indexOf(me) < f.qualifiers ? '<span class="pill q">Made the cut</span>' : ""}
+        <div class="muted">${esc(p.home_club)} · Handicap index ${p.handicap_index == null ? "N/A" : Number(p.handicap_index).toFixed(1)}${!calc && p.playing_handicap!=null?` · playing ${p.playing_handicap}`:""}${calc ? " · handicap calculated in the game" : ""}${mates.length > 1 ? ` · team ${esc(p.team)} card (shared)` : ""}</div></div>
+      ${!edit && me.sc.complete && lb.filter(x=>x.sc.complete).indexOf(me) < f.qualifiers ? '<span class="pill q">Made the cut</span>' : ""}
     </div>
+    ${!holes.length ? `<div class="impwarn">This tournament has no course card yet, so scores can't be entered. Save it in Tournament setup first.</div>` : `
     <div class="cm-stats">
-      <div><b class="num">${me.tie?"T":""}${me.pos}</b><span>Position of ${lb.length}</span></div>
-      <div><b class="num">${me.sc.gross}</b><span>Gross · ${me.sc.played}/${me.sc.total} holes</span></div>
-      <div><b class="num">${f.handicap==="none"?0:me.sc.hcp}</b><span>${esc(G.LABELS.handicap[f.handicap])}${me.sc.hcpKnown?"":" (provisional)"}</span></div>
-      <div class="hl"><b class="num">${G.fmtMetric(f, me.sc)}</b><span>${esc(G.metricLabel(f))}</span></div>
+      <div><b class="num">${ranked ? `${me.tie?"T":""}${me.pos}` : "–"}</b><span>${ranked ? `Position of ${lb.length}` : "Not on the leaderboard yet"}</span></div>
+      <div><b class="num">${me.sc.played ? me.sc.gross : "–"}</b><span>Gross · ${me.sc.played}/${me.sc.total} holes</span></div>
+      <div><b class="num">${hcpVal}</b><span>${esc(hcpLabel)}${me.sc.played && !me.sc.hcpKnown ? " (provisional)" : ""}</span></div>
+      <div class="hl"><b class="num">${me.sc.played ? G.fmtMetric(f, me.sc) : "–"}</b><span>${esc(G.metricLabel(f))}</span></div>
     </div>
-    ${me.sc.rounds.map(rd => `${me.sc.rounds.length>1?`<h3 style="font-size:16px;margin:14px 0 6px">Round ${rd.round} · ${rd.played?rd.gross:"–"}${rd.played?` · handicap ${rd.hcp}`:""}</h3>`:""}${rowsFor(rd)}`).join("")}
+    ${edit ? `<div class="editbar"><b>Entering scores for ${esc(p.full_name)}</b><span class="muted">Type the strokes for each hole (1–15). Leave a box empty for a hole not played. Nothing changes until you click Save scores.</span>
+      ${ver.length ? `<span class="vwarn">⚠ ${ver.map(v => `Round ${v[1]}`).join(", ")} ${ver.length > 1 ? "were" : "was"} verified by ${esc(ver[0][2] || "an admin")}. Saving changes the verified scores.</span>` : ""}</div>`
+      : !me.sc.played ? `<div class="emptycard">No scores entered yet${calc ? "; their handicap will be calculated from this card" : ""}.</div>` : ""}
+    ${me.sc.rounds.map(rd => `${R>1?`<h3 style="font-size:16px;margin:14px 0 6px">Round ${rd.round}${!edit ? ` · ${rd.played?rd.gross:"–"}${rd.played?` · handicap ${rd.hcpKnown ? rd.hcp : "~" + rd.hcp}`:""}` : ""}</h3>`:""}${rowsFor(rd)}`).join("")}
+    <div class="cm-actions">${edit
+      ? `<span class="msg" id="ceMsg"></span><button type="button" class="btn btn-ghost" id="ceCancel">Cancel</button><button type="button" class="btn btn-primary" id="ceSave">Save scores</button>`
+      : `<button type="button" class="btn btn-primary" id="ceEdit">${me.sc.played ? "Edit scores" : "Enter scores"}</button>`}</div>`}
     <div class="cm-foot">
       <div class="legend"><span><span class="sc eagle">3</span>Eagle</span><span><span class="sc birdie">3</span>Birdie</span><span><span class="sc par">4</span>Par</span><span><span class="sc bogey">5</span>Bogey</span><span><span class="sc dbl">6</span>Double+</span><span style="color:var(--teal)">• = handicap stroke received</span></div>
-      <div class="calc">${G.explain(f, holes.length, c.rounds_count||1).slice(0,2).join(" ")}</div>
+      <div class="calc">${G.explain(f, holes.length, R).slice(0,2).join(" ")}</div>
     </div>`;
+  S.cardEdit = edit ? { pid, dirty: false } : null;
+  $("#ceEdit")?.addEventListener("click", () => openCard(pid, true));
+  if(!edit) return;
+  const inputs = [...box.querySelectorAll("input.ein")];
+  const tally = () => box.querySelectorAll("[data-tot]").forEach(td => { const [r, h0] = td.dataset.tot.split("-").map(Number);
+    const n9 = holes.length > 9 ? (h0 === 1 ? holes.slice(0, 9) : holes.slice(9)) : holes;
+    let t = 0, pp = 0; n9.forEach(h => { const v = +(box.querySelector(`input.ein[data-r="${r}"][data-h="${h.hole}"]`)?.value || 0); if(v){ t += v; pp += h.par; } });
+    td.innerHTML = `${t || "–"}<small>${t ? (t - pp === 0 ? "Even" : t - pp > 0 ? "+" + (t - pp) : t - pp) : ""}</small>`; });
+  inputs.forEach((inp, i) => {
+    inp.addEventListener("input", () => { S.cardEdit.dirty = true; inp.classList.remove("bad"); tally(); });
+    inp.addEventListener("keydown", e => { if(e.key === "Enter"){ e.preventDefault(); (inputs[i + 1] || $("#ceSave")).focus(); } });
+  });
+  inputs.find(x => !x.value)?.focus();
+  $("#ceCancel").addEventListener("click", () => { if(S.cardEdit?.dirty && !confirm("Discard the scores you typed?")) return; openCard(pid, false); });
+  $("#ceSave").addEventListener("click", async () => {
+    const m = $("#ceMsg"), btn = $("#ceSave"); m.className = "msg";
+    const up = [], del = [], bad = [];
+    inputs.forEach(inp => { const r = +inp.dataset.r, h = +inp.dataset.h, raw = inp.value.trim(), old = card.get(`${r}-${h}`) ?? null;
+      if(raw === ""){ if(old != null) del.push({ r, h }); return; }
+      const v = Number(raw); if(!Number.isInteger(v) || v < 1 || v > 15){ bad.push(inp); return; }
+      if(v !== old) up.push({ participant_id: owner, round: r, hole: h, strokes: v }); });
+    if(bad.length){ bad.forEach(x => x.classList.add("bad")); m.className = "msg err"; m.textContent = `${bad.length > 1 ? `${bad.length} boxes need` : "1 box needs"} a whole number from 1 to 15.`; bad[0].focus(); return; }
+    if(!up.length && !del.length){ S.cardEdit.dirty = false; openCard(pid, false); toast("No changes"); return; }
+    btn.disabled = true; m.textContent = "Saving…";
+    try{
+      if(up.length){ const { error } = await supabaseClient.from("hole_scores").upsert(up); if(error) throw error; }
+      for(const r of [...new Set(del.map(x => x.r))]){ const { error } = await supabaseClient.from("hole_scores").delete().eq("participant_id", owner).eq("round", r).in("hole", del.filter(x => x.r === r).map(x => x.h)); if(error) throw error; }
+      await loadEvent(c.id);
+      S.cardEdit = null; route(); openCard(pid, false);
+      toast(`Scores saved for ${p.full_name} · ${up.length} hole${up.length === 1 ? "" : "s"} entered${del.length ? `, ${del.length} cleared` : ""}`);
+    }catch(err){ btn.disabled = false; m.className = "msg err"; m.textContent = "Not saved: " + (err.message || err); }
+  });
 }
-function closeCard(){ const box = $("#cardModal"); if(box && !box.classList.contains("hidden")){ box.classList.add("hidden"); document.body.style.overflow = ""; } }
+function closeCard(){ const box = $("#cardModal"); if(box && !box.classList.contains("hidden")){ if(S.cardEdit?.dirty && !confirm("Discard the scores you typed?")) return; S.cardEdit = null; box.classList.add("hidden"); document.body.style.overflow = ""; } }
 $("#cardModal").addEventListener("click", e => { if(e.target.id === "cardModal" || e.target.closest(".cm-close")) closeCard(); });
 
 /* ---------- event setup (admin) ---------- */
@@ -1641,6 +1703,7 @@ function renderSetup(){
   const draft = { tees: (Array.isArray(c.tees) && c.tees.length ? c.tees : [{key:"black",name:"Black",color:"#1b1b1b"},{key:"blue",name:"Blue",color:"#2b5fb8"}]).map(t => ({...t})), holes: c.holes_count || 18, rounds: c.rounds_count || 1, method: c.handicap_method === "tbc" ? "registered" : c.handicap_method, open: !!c.scoring_open };
   const players = playersIn(c.id).slice().sort((a,b) => a.full_name.localeCompare(b.full_name));
   const F = JSON.parse(JSON.stringify(fmtOf(c)));
+  const CALC = !!F.hcp_from_game, RL = CALC ? "Calculated" : "Handicap round";   // calculated in the game, or (older events) a separate handicap round
   const CH = chosenOf(c), on = (k, x) => CH.has(k) && x ? "on" : "";
   const v = $("#v-setup");
   v.innerHTML = `
@@ -1659,7 +1722,7 @@ function renderSetup(){
           <div class="actions"><span class="msg" id="tdMsg"></span><button class="btn btn-primary" id="tdSave">Save details</button></div>
         </div>
         <div class="panel startp" id="startPanel"></div>
-        <div class="panel phase ${F.handicap==="system36"||players.some(p=>p.hcp_mode==="super36")?"":"hidden"}"><h3>Tournament phase</h3><p class="hint">Run the handicap round first. The full-game scorecard opens for everyone only when you switch to Full game.</p>
+        <div class="panel phase ${!CALC && (F.handicap==="system36"||players.some(p=>p.hcp_mode==="super36"))?"":"hidden"}"><h3>Tournament phase</h3><p class="hint">Run the handicap round first. The full-game scorecard opens for everyone only when you switch to Full game.</p>
           <div class="phases" id="phSeg">
             <button type="button" data-p="handicap" class="${(c.phase||"handicap")==="handicap"?"on":""}"><b>1 · Handicap round</b><span>Players set to "Handicap round" play their handicap card. Full game locked.</span></button>
             <button type="button" data-p="game" class="${c.phase==="game"?"on":""}"><b>2 · Full game</b><span>Scorecard open to all, with their handicap shown.</span></button>
@@ -1688,7 +1751,7 @@ function renderSetup(){
             <label>Gross or net<div class="seg" id="fBasis">${["net","gross"].map(k => `<button type="button" data-v="${k}" class="${on("basis", F.basis===k)}">${k==="net"?"Net (handicap applied)":"Gross (scratch)"}</button>`).join("")}</div></label>
             <label>Handicap source<select id="fHcp">${CH.has("handicap")?"":'<option value="" selected disabled>Select…</option>'}${Object.entries(G.LABELS.handicap).filter(([k]) => k==="admin" || k==="none" || k===F.handicap).map(([k,l]) => `<option value="${k}" ${CH.has("handicap")&&F.handicap===k?"selected":""}>${l}</option>`).join("")}</select></label>
             <div id="fHcpHelp" class="hint" style="margin:-6px 0 0"></div>
-            <label id="fHrL">Handicap round method <span class="muted" style="font-weight:400">(for players set to "Handicap round")</span><select id="fHr">${Object.entries(G.HR_LABEL).map(([k,l]) => `<option value="${k}" ${(F.hcp_round||"s36")===k?"selected":""}>${l}</option>`).join("")}</select><span class="hint" id="fHrHelp" style="margin:2px 0 0"></span></label>
+            <label id="fHrL">${CALC ? "Handicap calculation method" : "Handicap round method"} <span class="muted" style="font-weight:400">(for players set to "${RL}")</span><select id="fHr">${Object.entries(G.HR_LABEL).map(([k,l]) => `<option value="${k}" ${(F.hcp_round||"s36")===k?"selected":""}>${l}</option>`).join("")}</select><span class="hint" id="fHrHelp" style="margin:2px 0 0"></span></label>
             <div id="fS36" class="hidden"><label>Super 36 handicap-round points <span class="muted">(per hole vs par, gross)</span></label><div class="ptable" id="fS36Tbl"></div>
               <div class="two" style="margin-top:8px"><label>Start value (18 holes)<input type="number" id="fS36Base" min="1" max="72" value="${F.s36_base}"></label><button type="button" class="btn btn-ghost" id="fS36Reset" style="align-self:end">Reset to standard 2/1/0</button></div></div>
             <div id="fPeoria" class="hidden"><label>Peoria hidden holes <span class="muted">(players don't see which)</span></label><div class="holepick" id="fPeoriaHoles"></div></div>
@@ -1723,8 +1786,8 @@ function renderSetup(){
       <div class="catpre"><span>Quick add:</span><button type="button" class="btn btn-ghost" data-pre="gn">Best Gross + Best Net</button><button type="button" class="btn btn-ghost" data-pre="mw">Men + Women</button><button type="button" class="btn btn-ghost" data-pre="bands">Handicap bands 0–8 / 9–14 / 15–19 / 20–24</button><button type="button" class="btn btn-ghost" data-pre="mwbands">Men & Women × handicap bands</button><button type="button" class="btn btn-ghost" data-pre="sen">Seniors 65+</button><button type="button" class="btn btn-ghost" data-pre="age">Age groups (under 40 / 40–54 / 55–64 / 65+)</button></div>
       <div id="catList"></div>
       <div class="actions"><label class="catbasis">Handicap used for bands <select id="catBasis"><option value="playing">Playing handicap (used in the game)</option><option value="index">Handicap index</option></select></label><span class="msg" id="catMsg"></span><button type="button" class="btn btn-ghost" id="catAdd">+ Add category</button><button type="button" class="btn btn-primary" id="catSave">Save categories</button></div></div></div>
-    <div class="hpwide">        <div class="panel"><h3>Player handicaps &amp; tees</h3><p class="hint">${players.length} registered. For each player choose <b>Set number</b> (enter the approved handicap) or <b>Super 36</b> (they play a handicap round and the result appears here). Players see their handicap but can't change it.</p>
-          ${players.length ? `<div class="bulk"><span>All players:</span><button type="button" class="btn btn-ghost" data-all="set">Set number</button><button type="button" class="btn btn-ghost" data-all="super36">Handicap round</button><span style="margin-left:14px">Tee for all:</span><select id="teeAll" class="teeall" data-cid="${c.id}"><option value="">Choose…</option>${teesOf(c).map(t => `<option value="${t.key}">${esc(t.name)}</option>`).join("")}<option value="__def">Reset to men/women default</option></select></div>
+    <div class="hpwide">        <div class="panel"><h3>Player handicaps &amp; tees</h3><p class="hint">${players.length} registered. For each player choose <b>Set number</b> (enter the approved handicap) or ${CALC ? `<b>Calculated</b> (their handicap is worked out from their own scorecard during the game, using the method above; no separate round)` : `<b>Super 36</b> (they play a handicap round and the result appears here)`}. Players see their handicap but can't change it.</p>
+          ${players.length ? `<div class="bulk"><span>All players:</span><button type="button" class="btn btn-ghost" data-all="set">Set number</button><button type="button" class="btn btn-ghost" data-all="super36">${RL}</button><span style="margin-left:14px">Tee for all:</span><select id="teeAll" class="teeall" data-cid="${c.id}"><option value="">Choose…</option>${teesOf(c).map(t => `<option value="${t.key}">${esc(t.name)}</option>`).join("")}<option value="__def">Reset to men/women default</option></select></div>
           <div style="max-height:620px;overflow:auto"><table class="hp"><thead><tr><th>Player</th><th>Index</th><th>Method</th><th>Handicap</th><th>Tee</th></tr></thead><tbody id="hpBody"></tbody></table></div>` : `<p class="muted">No players registered for this event yet.</p>`}
         </div>
     </div>`;
@@ -1830,7 +1893,7 @@ function renderSetup(){
   });
 
   // ---- competition format wiring
-  const HCP_HELP = { admin: "Each player's handicap comes from the list below: an approved number, or the result of their handicap round (method below).", system36: "Super 36: handicap = start value − points earned on the day's card. Set the points table below (standard: par or better 2, bogey 1, double+ 0). No pre-set handicaps needed.", peoria: "Pick hidden holes. Handicap = over-par on those holes (each capped at double bogey), scaled to the round.", none: "Everyone plays off scratch." };
+  const HCP_HELP = { admin: CALC ? "Each player's handicap comes from the list below: an approved number, or calculated from their own scorecard during the game (method below). There's no separate handicap round." : "Each player's handicap comes from the list below: an approved number, or the result of their handicap round (method below).", system36: "Super 36: handicap = start value − points earned on the day's card. Set the points table below (standard: par or better 2, bogey 1, double+ 0). No pre-set handicaps needed.", peoria: "Pick hidden holes. Handicap = over-par on those holes (each capped at double bogey), scaled to the round.", none: "Everyone plays off scratch." };
   function syncFormat(){
     v.querySelectorAll("#fScoring button").forEach(b => b.classList.toggle("on", CH.has("scoring") && b.dataset.v === F.scoring));
     v.querySelectorAll("#fBasis button").forEach(b => b.classList.toggle("on", CH.has("basis") && b.dataset.v === F.basis));
@@ -1977,7 +2040,7 @@ function renderSetup(){
       <ul class="ready-list">${r.map(([l, okk]) => `<li class="${okk?"ok":""}">${okk?"✓":"○"} ${l}</li>`).join("")}</ul>
       <button class="btn btn-primary" id="stGo" ${ok?"":"disabled"} style="width:100%">${ok ? "Start tournament" : "Finish setup to start"}</button>`;
     el.querySelector("#stGo").addEventListener("click", async () => {
-      const f = fmtOf(c), patch = { status: "live", scoring_open: true, phase: f.handicap === "system36" || players.some(p => p.hcp_mode === "super36" && p.s36_handicap == null) ? "handicap" : "game" };
+      const f = fmtOf(c), patch = { status: "live", scoring_open: true, phase: f.hcp_from_game ? "game" : f.handicap === "system36" || players.some(p => p.hcp_mode === "super36" && p.s36_handicap == null) ? "handicap" : "game" };
       const { error } = await supabaseClient.from("cities").update(patch).eq("id", c.id);
       if(error){ toast(error.message); return; }
       Object.assign(c, patch); toast(`${c.name} has started · players can enter scores`); renderSetup();
@@ -2041,13 +2104,17 @@ function renderSetup(){
   function drawHcp(){
     const body = $("#hpBody"); if(!body) return;
     body.innerHTML = players.map(p => {
-      const st = p.hcp_mode === "super36" ? s36Status(p) : null;
-      const val = p.hcp_mode === "super36"
+      const gc = CALC && p.hcp_mode === "super36" ? G.gameHandicap(F, courseOf(c), S.ev?.get(c.id)?.cards.get(p.id)) : null;
+      const st = p.hcp_mode === "super36" && !gc ? s36Status(p) : null;
+      const val = gc
+        ? (gc.hcp != null ? `<b class="hcpv">${gc.hcp}</b> <span class="muted">from game card</span>`
+           : gc.played ? `<span class="muted">${gc.played}/${gc.n} holes · ${F.hcp_round === "peoria" || gc.est == null ? "?" : "~" + gc.est}</span>` : `<span class="muted">From their game card</span>`)
+        : p.hcp_mode === "super36"
         ? ((st.done || p.s36_handicap != null) ? `<b class="hcpv">${p.s36_handicap ?? st.hcp}</b> <button type="button" class="lnk" data-view="${p.id}">View card</button>`
                    : st.n ? `<span class="muted">${st.n}/${st.of} holes · ~${st.hcp}</span> <button type="button" class="lnk" data-view="${p.id}">View</button>` : `<span class="muted">Not started</span>`)
         : `<input type="number" min="0" max="54" value="${p.playing_handicap ?? ""}" aria-label="Approved handicap for ${esc(p.full_name)}"> <span class="ok"></span>`;
       return `<tr data-p="${p.id}"><td><b>${esc(p.full_name)}</b><br><span class="muted" style="font-size:11.5px">${esc(p.home_club)}</span></td><td class="num"><input class="hidx" type="number" step="0.1" min="-10" max="54" placeholder="N/A" value="${p.handicap_index ?? ""}" aria-label="Handicap index for ${esc(p.full_name)}" style="width:68px"> <span class="okx"></span></td>
-        <td><div class="mtog"><button type="button" data-m="set" class="${p.hcp_mode!=="super36"?"on":""}">Set number</button><button type="button" data-m="super36" class="${p.hcp_mode==="super36"?"on":""}">Handicap round</button></div></td><td>${val}</td><td><select class="teein" data-tp="${p.id}" aria-label="Tee for ${esc(p.full_name)}">${teeOpts(p)}</select></td></tr>`;
+        <td><div class="mtog"><button type="button" data-m="set" class="${p.hcp_mode!=="super36"?"on":""}">Set number</button><button type="button" data-m="super36" class="${p.hcp_mode==="super36"?"on":""}" ${CALC ? `title="Handicap worked out from their game card (${G.HR_LABEL[F.hcp_round || "s36"]})"` : ""}>${RL}</button></div></td><td>${val}</td><td><select class="teein" data-tp="${p.id}" aria-label="Tee for ${esc(p.full_name)}">${teeOpts(p)}</select></td></tr>`;
     }).join("");
     body.querySelectorAll("tr[data-p]").forEach(tr => {
       const pid = +tr.dataset.p, p = players.find(x => x.id === pid);

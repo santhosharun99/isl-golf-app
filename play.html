@@ -334,7 +334,8 @@ async function loadField(){
   field = { players: data.players || [], cards, restricted: data.restricted, at: new Date(), verified: data.verified || [] };
 }
 const course = () => holes.map(h => ({ hole: h.hole, par: h.par, stroke_index: h.stroke_index }));
-const eff = () => P.hcp_mode === "super36" ? P.s36_handicap : P.playing_handicap;
+// my handicap: set number; or calculated from my own game card (null until the round is complete); older events used a separate handicap round
+const eff = () => G.calcFromGame(F, P) ? G.gameHandicap(F, course(), card).hcp : P.hcp_mode === "super36" ? P.s36_handicap : P.playing_handicap;
 const Pg = () => ({ ...P, playing_handicap: THCP != null ? THCP : eff() });
 const mine = () => G.scorePlayer(F, course(), city.rounds_count, card, Pg());
 function myDayInfo(){
@@ -343,13 +344,16 @@ function myDayInfo(){
   const today = new Date().toLocaleDateString("en-CA", { timeZone: "Asia/Kolkata" });
   return { ok: DAYS <= 1 || today === iso, day, label: `${x.getDate()} ${MON[x.getMonth()]}` };
 }
-const isHcpPhase = () => (city.phase || "handicap") === "handicap";
+const isHcpPhase = () => !F.hcp_from_game && (city.phase || "handicap") === "handicap";   // only older events had a separate handicap round
 const s36F = () => G.normaliseFormat({ ...F, s36: F.hcp_round === "stableford36" ? { albatross: 5, eagle: 4, birdie: 3, par: 2, bogey: 1, double: 0 } : F.s36, handicap: "system36", scoring: "stroke", basis: "gross", allowance: 100, hcp_max: 99, max_score: "none" });
 
 /* ---------- scorecard ---------- */
 function cls(s, par){ if(!s) return ""; const d = s - par; return d <= -2 ? "eagle" : d === -1 ? "birdie" : d === 0 ? "" : d === 1 ? "bogey" : "dbl"; }
 function hcpCard(sc){
   const rd = sc.rounds[R-1], n = holes.length;
+  if(F.handicap === "admin" && G.calcFromGame(F, P)){ const M = F.hcp_round || "s36", hide = M === "peoria";
+    return { v: rd.hcpKnown ? rd.hcp : rd.played && !hide ? "~" + rd.hcp : "?", title: rd.hcpKnown ? "Your handicap for this round" : "Your handicap (so far)",
+      sub: `Calculated from your own scorecard in this game (${G.HR_LABEL[M]}); there's no separate handicap round. ${G.HR_HELP[M]} ${rd.hcpKnown ? "Final for this round." : "Estimate until all holes are in."}${F.allowance!==100?` ${F.allowance}% allowance applied.`:""}`, lock: "Auto" }; }
   if(F.handicap === "admin") return { v: eff() == null ? "–" : rd.hcp, title: "Your handicap for this game", sub: `${P.hcp_mode === "super36" ? `From your ${G.HR_LABEL[F.hcp_round || "s36"]} handicap round (${P.s36_handicap ?? "pending"})` : "Set by the tournament admin"}${F.allowance!==100?` · ${F.allowance}% allowance applied`:""}${city.rounds_count>1?` · per round`:""}.`, lock: "🔒 Locked" };
   if(F.handicap === "system36"){ const base = Math.round((F.s36_base ?? 36) * n / 18), t = F.s36;
     return { v: rd.played ? (rd.hcpKnown ? rd.hcp : "~" + rd.hcp) : base, title: rd.hcpKnown ? "Your Super 36 handicap" : "Super 36 handicap (so far)", sub: `Starts at ${base}. Points: birdie ${t.birdie}, par ${t.par}, bogey ${t.bogey}, double+ ${t.double}${t.eagle!==t.birdie?`, eagle ${t.eagle}`:""}. Handicap = ${base} − points. ${rd.hcpKnown ? "Final for this round." : "Estimate until the round is complete."}`, lock: "Auto" }; }
@@ -496,7 +500,8 @@ function renderLeaderboard(){
   }
   const t = field.at, hhmm = t ? `${String(t.getHours()).padStart(2,"0")}:${String(t.getMinutes()).padStart(2,"0")}` : "";
   const DAYS = Math.max(1, city.days || 1);
-  const players0 = field.players.length ? field.players : [{ ...P, is_me: true }];
+  const players0 = (field.players.length ? field.players : [{ ...P, is_me: true }])
+    .map(p => G.calcFromGame(F, p) ? { ...p, playing_handicap: G.gameHandicap(F, course(), field.cards.get(p.id) || (p.is_me ? card : null)).hcp } : p);   // calculated handicaps, for prize categories
   const CATS = (city.format && city.format.categories) || [], basis = city.format && city.format.cat_basis;
   const meP = { ...P, playing_handicap: eff() };
   const myCats0 = CATS.filter(k => G.inCategory(k, meP, basis));   // players only see the categories they play in

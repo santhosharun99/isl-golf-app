@@ -41,7 +41,9 @@ export const FORMAT_DEFAULT = {
   team_format: "none",          // none | bestball | chachacha | worstball | sum | average | onegrossonenet | twogrossonenet | twonetonegross | lone | liv | shamble | scramble | ambrose | foursomes | greensomes | chapman
   team_size: 2,                 // players per team
   team_count: 1,                // best N balls per hole (best ball) / best N rounds (LIV)
-  hcp_round: "s36",             // handicap round method: s36 | stableford36 | peoria | callaway
+  hcp_round: "s36",             // handicap method for "calculated" players: s36 | stableford36 | peoria | callaway
+  hcp_from_game: false,         // true: "calculated" players get their handicap from their own game card (no separate handicap round).
+                                // Older tournaments (false) used a separate handicap-round card (hcp_scores).
 };
 export const HR_LABEL = { s36: "Super 36", stableford36: "Stableford 36", peoria: "Peoria / Double Peoria", callaway: "Callaway" };
 export const HR_HELP = {
@@ -50,7 +52,13 @@ export const HR_HELP = {
   peoria: "Over-par strokes on hidden holes (each capped at double bogey), scaled to the round, × 80%. Pick 6 holes for Peoria or 12 for Double Peoria; players don't see which.",
   callaway: "Gross score sets how many worst holes are deducted (holes 17 and 18 never count, each hole capped at double par), plus the −2…+2 adjustment from the Callaway table.",
 };
-/** Handicap from a handicap-round card. card: Map(hole -> strokes). Returns { hcp (null until complete), est, played, n } */
+/** Is this player's handicap worked out from their game card? (player.hcp_mode "super36" = calculated) */
+export const calcFromGame = (fmt, player) => !!(fmt && fmt.hcp_from_game && player && player.hcp_mode === "super36");
+/** A calculated player's handicap from one round of their game card. card: Map("round-hole" -> strokes). Returns roundHandicap's result. */
+export function gameHandicap(fmt, holes, card, round = 1) {
+  return roundHandicap(fmt, holes, new Map(holes.filter(h => card && card.get(`${round}-${h.hole}`)).map(h => [h.hole, card.get(`${round}-${h.hole}`)])));
+}
+/** Handicap from a card. Used for a separate handicap round (older events) and, with hcp_from_game, for the game card itself. card: Map(hole -> strokes). Returns { hcp (null until complete), est, played, n } */
 export function roundHandicap(fmt, holes, card) {
   const m = fmt.hcp_round || "s36", n = holes.length, rows = holes.map(h => ({ h, s: card.get(h.hole) })), pl = rows.filter(x => x.s), played = pl.length;
   let est = null;
@@ -112,7 +120,7 @@ export const LABELS = {
   team: { none: "Individual", bestball: "Best ball / Four-ball (better ball)", chachacha: "Cha Cha Cha (1-2-3 best balls)", worstball: "Worst ball", sum: "Team sum (all scores count)", average: "Team average",
     onegrossonenet: "One gross + one net", twogrossonenet: "Two gross + one net", twonetonegross: "Two net + one gross", lone: "Lone Ranger (rotating money ball)", liv: "LIV (best rounds count)", shamble: "Shamble (best drive, then own ball)",
     scramble: "Scramble (Texas / captain's choice)", ambrose: "Ambrose (handicap scramble)", foursomes: "Alternate shot (foursomes)", greensomes: "Greensomes", chapman: "Chapman (Pinehurst)" },
-  handicap: { admin: "Player handicaps (set number or handicap round)", system36: "Super 36 from the game card (legacy)", peoria: "Peoria", none: "Scratch (no handicap)" },
+  handicap: { admin: "Player handicaps (set number or calculated)", system36: "Super 36 from the game card (legacy)", peoria: "Peoria", none: "Scratch (no handicap)" },
   max_score: { none: "No cap", ndb: "Net double bogey", parplus: "Par + N" },
   tiebreak: { countback: "Countback (last 9, 6, 3, 1)", lowhcp: "Lower handicap wins", share: "Ties shared" },
 };
@@ -167,7 +175,12 @@ export function scorePlayer(fmt, holes, rounds, card, player) {
     const played = rows.filter(x => x.s);
     // ---- handicap for this round
     let hcp = 0, hcpKnown = true;
-    if (fmt.handicap === "admin") hcp = n === 18 ? baseHcp : Math.round(baseHcp * n / 18);
+    if (fmt.handicap === "admin" && calcFromGame(fmt, player)) {
+      // calculated in the game: this round's own card sets the handicap (estimate while in progress, final when all holes are in)
+      const rh = roundHandicap(fmt, holes, new Map(played.map(x => [x.h.hole, x.s])));
+      hcp = rh.hcp ?? rh.est ?? 0; hcpKnown = rh.hcp != null;
+    }
+    else if (fmt.handicap === "admin") hcp = n === 18 ? baseHcp : Math.round(baseHcp * n / 18);
     else if (fmt.handicap === "system36") {
       const pts = played.reduce((t, x) => t + s36Points(x.s, x.h.par, fmt.s36), 0);
       const full = Math.round((fmt.s36_base ?? 36) * n / 18);    // 36 on 18 holes, 18 on 9
@@ -386,8 +399,11 @@ export function explain(fmt, holesN, rounds) {
   if (fmt.scoring === "parbogey") parts.push(`<b>Par / Bogey</b>: beat ${net ? "net " : ""}par on a hole to win it (+1), match it to halve (0), lose it (−1). Best total wins.`);
   if (fmt.handicap === "system36") { const t = fmt.s36, base = Math.round((fmt.s36_base ?? 36) * holesN / 18);
     parts.push(`<b>Super 36</b>: your handicap is worked out from today's card. Points per hole: albatross ${t.albatross}, eagle ${t.eagle}, birdie ${t.birdie}, par ${t.par}, bogey ${t.bogey}, double or worse ${t.double}. Handicap = ${base} − your points (never below 0).`); }
-  if (fmt.handicap === "admin" && net) parts.push(`Your <b>handicap</b> comes from the tournament admin: either an approved number, or the result of your <b>Super 36 handicap round</b>${fmt.allowance !== 100 ? ` (${fmt.allowance}% allowance applied)` : ""}. Strokes are given on the holes with the lowest index first.`);
-  if (fmt.handicap === "admin") { const t = fmt.s36, base = Math.round((fmt.s36_base ?? 36) * holesN / 18);
+  if (fmt.handicap === "admin" && net) parts.push(fmt.hcp_from_game
+    ? `Your <b>handicap</b> is either an approved number set by the tournament admin, or <b>calculated from your own scorecard in this game</b> (${HR_LABEL[fmt.hcp_round || "s36"]}); there's no separate handicap round${fmt.allowance !== 100 ? ` (${fmt.allowance}% allowance applied)` : ""}. Strokes are given on the holes with the lowest index first.`
+    : `Your <b>handicap</b> comes from the tournament admin: either an approved number, or the result of your <b>Super 36 handicap round</b>${fmt.allowance !== 100 ? ` (${fmt.allowance}% allowance applied)` : ""}. Strokes are given on the holes with the lowest index first.`);
+  if (fmt.handicap === "admin" && fmt.hcp_from_game) parts.push(`<b>Calculated handicaps</b> (${HR_LABEL[fmt.hcp_round || "s36"]}): ${HR_HELP[fmt.hcp_round || "s36"]} It shows as an estimate (~) while the round is in progress and is final once all holes are in.`);
+  else if (fmt.handicap === "admin") { const t = fmt.s36, base = Math.round((fmt.s36_base ?? 36) * holesN / 18);
     parts.push(`<b>Super 36 handicap round</b> points: albatross ${t.albatross}, eagle ${t.eagle}, birdie ${t.birdie}, par ${t.par}, bogey ${t.bogey}, double or worse ${t.double}. Handicap = ${base} − points.`); }
   if (fmt.handicap === "peoria") parts.push(`<b>Peoria</b>: your handicap comes from your score on ${fmt.peoria_holes.length || "secret"} hidden holes, revealed when play finishes.`);
   if (fmt.max_score === "ndb") parts.push(`Hole scores are capped at <b>net double bogey</b>.`);
