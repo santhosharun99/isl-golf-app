@@ -236,6 +236,9 @@ table.card9 .tot small{display:block;font-weight:500;font-size:10.5px;color:var(
 .cm-actions{display:flex;gap:10px;align-items:center;justify-content:flex-end;flex-wrap:wrap;margin:14px 0 4px}.cm-actions .msg{margin-right:auto}
 .editbar{display:grid;gap:4px;padding:10px 12px;border:1px solid var(--line);border-radius:10px;background:#fafafa;margin:12px 0 4px;font-size:13px}.editbar .vwarn{color:#8a5300}
 .emptycard{padding:10px 12px;border:1px dashed var(--line);border-radius:10px;margin:12px 0 4px;color:var(--muted);font-size:13px}
+.ccentered{border:1px solid var(--line);border-radius:10px;padding:10px 12px;margin:0 0 12px;background:#fafafa}.cce-head{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-bottom:6px}.cce-head .btn{margin-left:auto}
+.ccentered .card9{font-size:12px}
+.idlebox{margin-top:22px}.idlebox h3{font-size:17px;margin:0 0 2px}.idletbl td.ccell{display:flex;gap:8px;justify-content:flex-end;flex-wrap:wrap}
 .cpick{display:flex;gap:10px;align-items:flex-end;flex-wrap:wrap;margin:0 0 12px;padding:10px 12px;border:1px solid var(--line);border-radius:10px;background:#fafafa}.cpick label{display:grid;gap:4px;font-size:12px;flex:1 1 220px}.cpick select{font:inherit;border:1px solid var(--line);border-radius:8px;padding:8px 10px;background:#fff;color:var(--ink)}
 .tdgrid{grid-template-columns:1fr 1fr}.tdgrid .wide{grid-column:1/-1}
 .tdgrid label{display:grid;gap:4px}.tdgrid input{font:inherit;border:1px solid var(--line);border-radius:8px;padding:8px 10px;color:var(--ink);background:#fff;min-width:0;width:100%;box-sizing:border-box}
@@ -1061,6 +1064,17 @@ function renderScores(){
   const CATS = c.format?.categories || [];
   if(S.sCat !== "all" && !CATS.some(k => k.id === S.sCat)) S.sCat = "all";
   const rows = leaderboard(c.id, false, S.sDay, S.sCat), ev = S.ev.get(c.id);
+  // players with nothing entered yet (for the day/category shown), so the admin can enter their scores
+  const fIdle = fmtOf(c), Kidle = S.sCat && S.sCat !== "all" ? (c.format?.categories || []).find(k => k.id === S.sCat) : null;
+  const cardOwner = p => { if(!G.ONE_BALL.has(fIdle.team_format) || !p.team) return p.id; const m = playersIn(c.id).filter(x => x.team === p.team).sort((a,b) => a.id - b.id); return m.length ? m[0].id : p.id; };
+  const idle = playersIn(c.id).filter(p => (!S.sDay || S.sDay === "all" || (p.play_day || 1) === +S.sDay) && (!Kidle || G.inCategory(Kidle, { ...p, playing_handicap: effHcp(p) }, c.format?.cat_basis))
+    && !(ev?.cards.get(cardOwner(p))?.size)).sort((a,b) => a.full_name.localeCompare(b.full_name));
+  const idleHTML = !idle.length || !courseOf(c).length ? "" : `<div class="idlebox"><h3>Not started · ${idle.length} player${idle.length===1?"":"s"}</h3>
+      <p class="hint">No scores entered yet. If a player can't enter their own card, enter it for them here.</p>
+      <div class="tablewrap"><table class="idletbl"><thead><tr><th>Player</th><th>Home club</th>${nDays(c) > 1 ? "<th>Day</th>" : ""}<th></th></tr></thead><tbody>
+      ${idle.map(p => `<tr class="clickable" data-pid="${p.id}" title="Enter scores for ${esc(p.full_name)}"><td><b>${esc(p.full_name)}</b>${p.team ? ` <span class="daytag">Team ${esc(p.team)}</span>` : ""}</td><td>${esc(p.home_club||"")}</td>${nDays(c) > 1 ? `<td>Day ${p.play_day || 1}</td>` : ""}
+        <td class="ccell"><button type="button" class="btn btn-primary idle-enter" data-enter="${p.id}">Enter scores</button><button type="button" class="btn btn-ghost cc-btn" data-cc="${p.id}" title="Photograph or upload this player's paper card">Check card</button></td></tr>`).join("")}
+      </tbody></table></div></div>`;
   const hi = f.scoring !== "stroke";
   const v = $("#v-scores");
   v.innerHTML = `
@@ -1092,12 +1106,14 @@ function renderScores(){
         <td class="r num">${f.handicap==="none"?"0":(r.sc.hcpKnown?r.sc.hcp:`<span class="muted">~${r.sc.hcp}</span>`)}</td>${f.scoring==="stroke"&&f.basis==="net"&&f.handicap!=="none"?`<td class="r num">${r.sc.net ?? "–"}</td>`:""}
         <td class="r num net">${G.fmtMetric(f, r.sc)}</td>${f.qualifiers?`<td>${q?'<span class="pill q">Made cut</span>':""}</td>`:""}${typeof r.id === "string" ? `<td class="muted">${esc(r.home_club)}</td>` : `<td class="ccell">${ccPill(r.id)}<button type="button" class="btn btn-ghost cc-btn" data-cc="${r.id}" title="Photograph or upload this player's paper card and compare it with the entered scores">Check card</button></td>`}</tr>`; }).join("")}
       </tbody></table></div><div class="count">${f.qualifiers?`Top ${f.qualifiers} finished cards (shaded) make the cut. `:""}~ = handicap still being worked out from an unfinished card.</div>`
-    : `<div class="empty"><h3>No scores yet for ${esc(c.name)}</h3><p>${regOf(c)==="open" ? `${playersIn(c.id).length} players registered.` : "Registration opens closer to the event."} Scores appear here live as players enter their cards${c.scoring_open?"":" once scoring is opened in Tournament setup"}.</p></div>`}`;
+    : `<div class="empty"><h3>No scores yet for ${esc(c.name)}</h3><p>${regOf(c)==="open" ? `${playersIn(c.id).length} players registered.` : "Registration opens closer to the event."} Scores appear here live as players enter their cards${c.scoring_open?"":" once scoring is opened in Tournament setup"}.${idle.length && courseOf(c).length ? " You can also enter a player's scores yourself below." : ""}</p></div>`}
+    ${idleHTML}`;
   wirePicker($("#sPk"), async id => { if(id == null){ toast("No tournaments match those filters"); renderScores(); return; } S.sCity = id; if(!S.ev.get(S.sCity) && playersIn(S.sCity).length) await loadEvent(S.sCity); renderScores(); }, false);
   v.querySelectorAll("#sCats button").forEach(b => b.addEventListener("click", () => { S.sCat = b.dataset.k; renderScores(); }));
   v.querySelectorAll("#sDays button").forEach(b => b.addEventListener("click", () => { S.sDay = b.dataset.d; renderScores(); }));
   $("#sRefresh").addEventListener("click", async () => { await loadEvent(c.id); await loadChecks(c.id); renderScores(); toast("Scores refreshed"); });
   v.querySelectorAll(".cc-btn").forEach(b => b.addEventListener("click", e => { e.stopPropagation(); openCheck(+b.dataset.cc); }));
+  v.querySelectorAll(".idle-enter").forEach(b => b.addEventListener("click", e => { e.stopPropagation(); openCard(+b.dataset.enter, true); }));
   v.querySelectorAll("[data-ccopen]").forEach(b => b.addEventListener("click", e => { e.stopPropagation(); openCheck(+b.dataset.ccopen); }));
   $("#sCsvCheck").addEventListener("click", () => openCsvCheck(c.id));
   $("#sOcrSet").addEventListener("click", openOcrSettings);
@@ -1303,9 +1319,24 @@ async function showSavedCheck(){
     if(CC.locked && !confirm(`This card was signed off by ${k.signed_name || "an admin"}. Checking it again will replace that signature when the new check is saved. Continue?`)) return;
     CC.locked = false; CC.img = null; CC.imagePath = null; drawCheckStart(); });
 }
+// what the player has entered so far for this round, shown in the Check card window before any photo
+function enteredHTML(){
+  const { p, c, holes } = CC, f = fmtOf(c), r = CC.round;
+  const mates = G.ONE_BALL.has(f.team_format) && p.team ? playersIn(c.id).filter(x => x.team === p.team).sort((a,b) => a.id - b.id) : [];
+  const card = S.ev.get(c.id)?.cards.get(mates.length ? mates[0].id : p.id) || new Map();
+  const got = holes.filter(h => card.get(`${r}-${h.hole}`)), gross = got.reduce((n, h) => n + card.get(`${r}-${h.hole}`), 0);
+  const strip = hs => `<div class="c9"><table class="card9"><thead><tr><th>Hole</th>${hs.map(h => `<th>${h.hole}</th>`).join("")}</tr></thead><tbody>
+    <tr class="par"><td>Par</td>${hs.map(h => `<td>${h.par}</td>`).join("")}</tr>
+    <tr class="score"><td>Score</td>${hs.map(h => { const v = card.get(`${r}-${h.hole}`); return `<td>${v ? mark(v, h.par) : '<span class="muted">–</span>'}</td>`; }).join("")}</tr></tbody></table></div>`;
+  return `<div class="ccentered"><div class="cce-head"><b>Scores entered${(c.rounds_count || 1) > 1 ? ` · Round ${r}` : ""}</b>
+      <span class="muted">${got.length ? `${got.length}/${holes.length} holes · gross ${gross}` : "No scores entered yet"}</span>
+      <button type="button" class="btn btn-primary" id="ccEditScores">${got.length ? "Edit scores" : "Enter scores"}</button></div>
+    ${got.length ? (holes.length > 9 ? strip(holes.slice(0, 9)) + strip(holes.slice(9)) : strip(holes)) : `<p class="muted" style="margin:4px 0 0;font-size:12.5px">The player hasn't entered anything for this round. You can enter their scores now, without a card photo.</p>`}</div>`;
+}
 function drawCheckStart(){
   const { c, prior } = CC, R = c.rounds_count || 1;
   $("#ccBody").innerHTML = `
+    ${enteredHTML()}
     ${prior ? `<div class="ccstatus ${prior.status==="mismatch"?"bad":prior.status==="verified"?"ok":"info"}">Last check: <b>${prior.status==="mismatch"?`${(prior.mismatches||[]).length} mismatched holes`:prior.status}</b> from ${esc(prior.source)} by ${esc(prior.signed_name||prior.checked_by||"admin")}, ${new Date(prior.checked_at).toLocaleString("en-IN",{dateStyle:"medium",timeStyle:"short"})}.${prior.status==="mismatch"?` <button class="btn btn-ghost" id="ccResume" style="font-size:12px;padding:3px 9px">Fix those holes</button>`:""}${prior.image_path?` <button class="btn btn-ghost" id="ccPhotoView" style="font-size:12px;padding:3px 9px">View saved card photo</button>`:""}</div>` : ""}
     ${R > 1 ? `<label class="fld" style="max-width:200px">Round<select id="ccRound">${Array.from({length:R},(_,i)=>`<option value="${i+1}" ${CC.round===i+1?"selected":""}>Round ${i+1}</option>`).join("")}</select></label>` : ""}
     <div class="ccdrop" id="ccDrop">
@@ -1319,7 +1350,8 @@ function drawCheckStart(){
       <span id="ccNoteStat" class="muted">Checking the reader…</span>
       <div class="row" style="margin-top:8px;display:flex;gap:8px;flex-wrap:wrap"><button class="btn btn-ghost" id="ccSettings">Card reader status</button></div></div>
     <div class="ckdlg-actions"><button class="btn btn-ghost" id="ccCancel">Close</button></div>`;
-  $("#ccRound")?.addEventListener("change", e => { CC.round = +e.target.value; });
+  $("#ccRound")?.addEventListener("change", e => { CC.round = +e.target.value; drawCheckStart(); });
+  $("#ccEditScores").onclick = () => { $("#ccDialog").close(); openCard(CC.p.id, true); };
   $("#ccCancel").onclick = () => $("#ccDialog").close();
   $("#ccSettings").onclick = () => { $("#ccDialog").close(); openOcrSettings(); };
   ocrPing().then(r => { CC.readerOk = r.ok; const el = $("#ccNoteStat"); if(el) el.innerHTML = r.ok ? `<b style="color:#1c1c1e">✓ Reader connected</b>.` : `<b style="color:#b42318">✗ Reader not reachable</b>: ${esc(r.why)}.`; });
